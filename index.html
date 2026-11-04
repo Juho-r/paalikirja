@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Paalikirja">
+<meta name="theme-color" content="#2f5d34">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>Paalikirja</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.11.0/proj4.js"></script>
+<style>
+:root{
+  --bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#6e6e73;--line:#e5e5ea;
+  --green:#2f5d34;--green2:#4c8b4f;--hay:#d9a441;--hay-bg:#fbf3e2;--red:#c0392b;--blue:#0a84ff;
+  --radius:14px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#000;--card:#1c1c1e;--text:#f2f2f7;--muted:#98989f;--line:#2c2c2e;--green:#5fa565;--green2:#7cc081;--hay-bg:#2b2416}
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+header{position:sticky;top:0;z-index:500;background:var(--bg);padding:calc(env(safe-area-inset-top) + 10px) 16px 8px}
+header h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.5px}
+header .sub{color:var(--muted);font-size:13px;min-height:4px}
+main{padding:4px 16px calc(env(safe-area-inset-bottom) + 96px)}
+.seg{display:flex;background:var(--line);border-radius:9px;padding:2px;margin:8px 0 4px}
+.seg button{flex:1;border:0;background:transparent;color:var(--text);font:600 14px inherit;font-family:inherit;padding:7px 0;border-radius:7px}
+.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.card{background:var(--card);border-radius:var(--radius);margin:12px 0;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .grow{flex:1;min-width:0}
+.row .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s{color:var(--muted);font-size:13px}
+.row.tap{cursor:pointer}
+.row.tap:active{background:var(--line)}
+.num{font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+.sec{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.4px;margin:20px 4px 6px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.stat{background:var(--card);border-radius:var(--radius);padding:12px}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:12px}
+.empty{text-align:center;color:var(--muted);padding:28px 16px}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--hay)}
+.fab{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);width:60px;height:60px;border-radius:30px;border:0;background:var(--green);color:#fff;font-size:34px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.25);z-index:600}
+.btn{display:block;border:0;border-radius:12px;padding:14px;font:600 17px inherit;font-family:inherit;width:100%;background:var(--green);color:#fff;text-align:center;text-decoration:none;cursor:pointer}
+.btn.sec2{background:var(--line);color:var(--text)}
+.btn.del{background:transparent;color:var(--red)}
+.btn.small{font-size:15px;padding:11px}
+.btn:disabled{opacity:.5}
+.btns{display:flex;gap:8px}
+.link{border:0;background:none;color:var(--green2);font:600 15px inherit;font-family:inherit;padding:4px;cursor:pointer;text-decoration:none}
+select.yr{border:0;background:var(--card);color:var(--text);font:600 15px inherit;font-family:inherit;padding:6px 10px;border-radius:8px}
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px}
+/* sheet */
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:1000;display:none}
+.veil.open{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:92vh;overflow:auto;background:var(--bg);border-radius:16px 16px 0 0;z-index:1001;padding:8px 16px calc(env(safe-area-inset-bottom) + 20px);transform:translateY(100%);transition:transform .25s ease,visibility 0s .25s;visibility:hidden}
+.sheet.open{transform:none;visibility:visible;transition:transform .25s ease}
+.sheet .grab{width:38px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 10px}
+.sheet h2{margin:0 0 8px;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+.f{background:var(--card);border-radius:var(--radius);overflow:hidden;margin:10px 0}
+.f label{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line);min-height:48px}
+.f label:first-child{border-top:0}
+.f label>span{width:42%;flex-shrink:0;color:var(--muted);font-size:15px}
+.f input,.f select,.f textarea{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:16px inherit;font-family:inherit;text-align:right;outline:none;padding:4px 0}
+.f textarea{text-align:left;resize:none;min-height:60px}
+.f select{-webkit-appearance:none;appearance:none;direction:rtl}
+.counter{display:flex;align-items:center;justify-content:center;gap:18px;background:var(--card);border-radius:var(--radius);padding:16px;margin:10px 0}
+.counter button{width:64px;height:64px;border-radius:32px;border:0;background:var(--hay-bg);color:#8a5a00;font-size:32px;font-weight:700}
+.counter button.plus{background:var(--hay);color:#fff}
+.counter input{width:110px;text-align:center;font-size:44px;font-weight:700;border:0;background:transparent;color:var(--text);font-variant-numeric:tabular-nums;outline:none}
+.counter small{display:block;text-align:center;color:var(--muted)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:18px;padding:7px 12px;font:14px inherit;font-family:inherit}
+.chips button.on{background:var(--green);color:#fff;border-color:var(--green)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:3000;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+.warn{background:var(--hay-bg);color:#7a5200;border-radius:12px;padding:10px 12px;font-size:13px;margin-top:8px}
+@media (prefers-color-scheme:dark){.warn{color:var(--hay)}}
+.confirm{display:none;gap:8px;margin-top:8px}
+.confirm.on{display:flex}
+textarea.export{width:100%;height:150px;font:12px ui-monospace,Menlo,monospace;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:8px}
+.loc{padding:14px}
+.loc .head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.loc .val{color:var(--muted);font-size:14px;text-align:right}
+/* map */
+#mainMap{height:calc(100vh - 210px);height:calc(100dvh - 190px - env(safe-area-inset-top) - env(safe-area-inset-bottom));border-radius:var(--radius);margin-top:10px;z-index:1}
+.mapctl{position:absolute;right:10px;z-index:800;display:flex;flex-direction:column;gap:8px}
+.mapctl button{width:44px;height:44px;border-radius:12px;border:0;background:var(--card);color:var(--text);font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;padding:0}
+.mapctl button.on{background:var(--green);color:#fff}
+.lbl{background:rgba(255,255,255,.85);border:0;border-radius:6px;padding:1px 6px;font-weight:600;font-size:12px;box-shadow:none;color:#1c1c1e}
+.lbl:before{display:none}
+.picker{position:fixed;inset:0;z-index:2000;background:var(--bg);display:none;flex-direction:column}
+.picker.open{display:flex}
+.picker .top{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;gap:8px}
+.picker .top b{font-size:17px}
+.picker .mapwrap{flex:1;position:relative}
+.picker #pickMap{position:absolute;inset:0}
+.picker .bottom{padding:10px 12px calc(env(safe-area-inset-bottom) + 12px);background:var(--bg)}
+.picker .info{font-size:14px;color:var(--muted);min-height:20px;margin-bottom:8px;text-align:center}
+.cross{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-34px 0 0 -17px;z-index:700;pointer-events:none;display:none}
+.picker.mode-point .cross{display:block}
+.gpsdot{width:16px;height:16px;border-radius:8px;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 2px rgba(10,132,255,.4)}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Paalaukset</h1>
+  <div class="sub" id="status"></div>
+  <div class="seg" id="tabs">
+    <button data-tab="paalaukset" class="on">Paalit</button>
+    <button data-tab="kartta">Kartta</button>
+    <button data-tab="lohkot">Lohkot</button>
+    <button data-tab="yhteenveto">Yhteenveto</button>
+  </div>
+</header>
+<main id="view"></main>
+<button class="fab" id="fab" aria-label="Lisää">+</button>
+
+<div class="veil" id="veil"></div>
+<div class="sheet" id="sheet"><div class="grab"></div><div id="sheetBody"></div></div>
+
+<div class="picker" id="picker">
+  <div class="top"><button class="link" id="pkCancel">Peruuta</button><b id="pkTitle">Valitse sijainti</b><button class="link" id="pkDone" style="font-weight:700">Valmis</button></div>
+  <div class="mapwrap">
+    <div id="pickMap"></div>
+    <svg class="cross" viewBox="0 0 34 34"><path d="M17 33 C17 33 5 20 5 12 a12 12 0 0 1 24 0 c0 8-12 21-12 21z" fill="#c0392b" stroke="#fff" stroke-width="2"/><circle cx="17" cy="12" r="4" fill="#fff"/></svg>
+    <div class="mapctl" style="top:10px" id="pkCtl"></div>
+  </div>
+  <div class="bottom">
+    <div class="seg" id="pkModes" style="margin-top:0"></div>
+    <div class="info" id="pkInfo"></div>
+    <div class="btns" id="pkBtns"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+"use strict";
+const TYPES = ["Pyöröpaali","Kanttipaali","Minikanttipaali"];
+const KINDS = ["Kuiva heinä","Säilörehu","Esikuivattu","Olki"];
+const CUTS  = ["1. sato","2. sato","3. sato","4. sato"];
+const LPIS_URL = "https://inspire.ruokavirasto-awsa.com/geoserver/wms";
+const LPIS_LAYER = "inspire:LC.LandCoverSurfaces.LPIS.2025";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const todayISO = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const fmtDate = iso => { if(!iso) return ""; const [y,m,d]=iso.split("-"); return `${+d}.${+m}.${y}`; };
+const fmtNum = (n,dec=0) => Number(n||0).toLocaleString("fi-FI",{maximumFractionDigits:dec,minimumFractionDigits:0});
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+if(window.proj4) proj4.defs("EPSG:3067","+proj=utm +zone=35 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs");
+
+const state = { tab:"paalaukset", fields:[], bales:[], year:String(new Date().getFullYear()) };
+const prefs = (()=>{ try{return JSON.parse(localStorage.getItem("paalikirja-prefs"))||{}}catch(e){return{}} })();
+const savePrefs = () => { try{localStorage.setItem("paalikirja-prefs",JSON.stringify(prefs))}catch(e){} };
+
+/* ---------- tallennus (puhelimeen) ---------- */
+const KEY="paalikirja-v1";
+const readDB=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{lohkot:{},paalaukset:{}}}catch(e){return{lohkot:{},paalaukset:{}}}};
+function writeDB(d){ try{localStorage.setItem(KEY,JSON.stringify(d)); return true;}catch(e){ toast("Tallennus epäonnistui – muisti täynnä?"); return false; } }
+function loadState(){ const d=readDB(); state.fields=Object.values(d.lohkot||{}); state.bales=Object.values(d.paalaukset||{}); }
+const store={
+  async save(col,id,obj){ const d=readDB(); d[col]=d[col]||{}; d[col][id]={...obj,id}; if(!writeDB(d)) throw new Error("save"); loadState(); render(); },
+  async remove(col,id){ const d=readDB(); delete d[col][id]; writeDB(d); loadState(); render(); }
+};
+if(navigator.storage&&navigator.storage.persist){ navigator.storage.persist().catch(()=>{}); }
+
+function setStatus(t){ $("#status").textContent=t; }
+function toast(t,ms=2400){ const el=$("#toast"); el.textContent=t; el.classList.add("on"); clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.remove("on"),ms); }
+
+/* ---------- GPS ---------- */
+function getGPS(){
+  return new Promise((res,rej)=>{
+    if(!navigator.geolocation) return rej(new Error("Laite ei tue paikannusta"));
+    navigator.geolocation.getCurrentPosition(
+      p=>res({c:[+p.coords.latitude.toFixed(6),+p.coords.longitude.toFixed(6)],acc:Math.round(p.coords.accuracy)}),
+      e=>rej(new Error(e.code===1?"Sijaintilupa puuttuu – salli sijainti Asetuksissa (Safari / Paalikirja)":e.code===3?"GPS ei vastannut ajoissa":"Sijaintia ei saatu")),
+      {enableHighAccuracy:true,timeout:15000,maximumAge:5000});
+  });
+}
+
+/* ---------- geometria ---------- */
+const toPts = flat => { const p=[]; for(let i=0;i+1<(flat||[]).length;i+=2) p.push([flat[i],flat[i+1]]); return p; };
+const toFlat = pts => pts.flatMap(p=>[+(+p[0]).toFixed(6),+(+p[1]).toFixed(6)]);
+function areaHa(pts){
+  if(pts.length<3) return 0;
+  const lat0=pts.reduce((s,p)=>s+p[0],0)/pts.length, kx=111320*Math.cos(lat0*Math.PI/180), ky=110540;
+  let a=0; for(let i=0;i<pts.length;i++){const [y1,x1]=pts[i],[y2,x2]=pts[(i+1)%pts.length]; a+=(x1*kx)*(y2*ky)-(x2*kx)*(y1*ky);}
+  return Math.abs(a)/2/10000;
+}
+function simplify(pts,max=300){ if(pts.length<=max) return pts; const step=pts.length/max; const o=[]; for(let i=0;i<max;i++) o.push(pts[Math.floor(i*step)]); return o; }
+const centroid = pts => [+(pts.reduce((s,p)=>s+p[0],0)/pts.length).toFixed(6), +(pts.reduce((s,p)=>s+p[1],0)/pts.length).toFixed(6)];
+function inPoly(pt,pts){ let ins=false; for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [yi,xi]=pts[i],[yj,xj]=pts[j]; if(((yi>pt[0])!==(yj>pt[0]))&&(pt[1]<(xj-xi)*(pt[0]-yi)/(yj-yi)+xi)) ins=!ins;} return ins; }
+function distM(a,b){ const k=Math.cos(a[0]*Math.PI/180); return Math.hypot((a[0]-b[0])*110540,(a[1]-b[1])*111320*k); }
+function fieldAt(c){
+  const hit=state.fields.find(f=>{const p=toPts(f.alue);return p.length>2&&inPoly(c,p);});
+  if(hit) return hit;
+  let best=null,bd=400; state.fields.forEach(f=>{ if(f.keskus){const d=distM(c,f.keskus); if(d<bd){bd=d;best=f;}} }); return best;
+}
+function shapeSvg(flat,size=44){
+  const pts=toPts(flat); if(pts.length<3) return "";
+  const lats=pts.map(p=>p[0]),lons=pts.map(p=>p[1]); const k=Math.cos(lats[0]*Math.PI/180);
+  const minLat=Math.min(...lats),maxLat=Math.max(...lats),minLon=Math.min(...lons);
+  const w=(Math.max(...lons)-minLon)*k,h=maxLat-minLat,s=Math.max(w,h,1e-6),pad=s*0.08;
+  const d=pts.map(p=>[((p[1]-minLon)*k).toFixed(7),(maxLat-p[0]).toFixed(7)].join(",")).join(" ");
+  return `<svg width="${size}" height="${size}" viewBox="${-pad} ${-pad} ${s+2*pad} ${s+2*pad}" style="flex-shrink:0"><polygon points="${d}" fill="rgba(217,164,65,.35)" stroke="#d9a441" stroke-width="${s*0.04}" stroke-linejoin="round"/></svg>`;
+}
+const fmtLoc = c => c?`${c[0].toFixed(5)}, ${c[1].toFixed(5)}`:"";
+const appleUrl = (c,label) => `https://maps.apple.com/?ll=${c[0]},${c[1]}&q=${encodeURIComponent(label||"Sijainti")}&t=k&z=17`;
+
+/* ---------- kartat ---------- */
+function baseLayers(){
+  return {
+    ilma: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:18,attribution:"Ilmakuva © Esri, Maxar, Earthstar Geographics"}),
+    kartta: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"})
+  };
+}
+function lpisLayer(){
+  return L.tileLayer.wms(LPIS_URL,{layers:LPIS_LAYER,format:"image/png",transparent:true,version:"1.1.1",minZoom:12,maxZoom:19,opacity:.9,attribution:"Peltolohkot © Ruokavirasto"});
+}
+function makeMap(el,opts={}){
+  const m=L.map(el,{zoomControl:false,attributionControl:true,tap:true}).setView(prefs.lastView?.c||[62.9,25.7],prefs.lastView?.z||6);
+  const b=baseLayers(); let base=prefs.base||"ilma"; b[base].addTo(m);
+  const lp=lpisLayer(); if(prefs.lpis!==false) lp.addTo(m);
+  m.on("moveend",()=>{ prefs.lastView={c:[m.getCenter().lat,m.getCenter().lng],z:m.getZoom()}; savePrefs(); });
+  const api={map:m,
+    toggleBase(){ m.removeLayer(b[base]); base=base==="ilma"?"kartta":"ilma"; b[base].addTo(m); b[base].bringToBack(); prefs.base=base; savePrefs(); return base; },
+    toggleLpis(){ if(m.hasLayer(lp)){m.removeLayer(lp);prefs.lpis=false;}else{lp.addTo(m);prefs.lpis=true;} savePrefs(); return m.hasLayer(lp); },
+    gpsMarker:null,
+    async locate(zoom=16){ try{ toast("Haetaan sijaintia…",1500); const g=await getGPS(); const ll=L.latLng(g.c[0],g.c[1]);
+        if(api.gpsMarker) api.gpsMarker.setLatLng(ll); else api.gpsMarker=L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="gpsdot"></div>',iconSize:[22,22],iconAnchor:[11,11]}),interactive:false}).addTo(m);
+        m.setView(ll,Math.max(m.getZoom(),zoom)); return g; }catch(e){ toast(e.message,3500); return null; } }
+  };
+  return api;
+}
+function ctlButtons(container,api,extra=""){
+  container.innerHTML=`<button data-c="gps" title="Oma sijainti">➤</button><button data-c="base" title="Ilmakuva / kartta">🗺️</button><button data-c="lpis" class="${prefs.lpis!==false?"on":""}" title="Peltolohkot">▦</button>${extra}`;
+  container.onclick=e=>{const b=e.target.closest("button"); if(!b) return; const c=b.dataset.c;
+    if(c==="gps") api.locate();
+    if(c==="base") toast(api.toggleBase()==="ilma"?"Ilmakuva":"Peruskartta",1200);
+    if(c==="lpis"){ const on=api.toggleLpis(); b.classList.toggle("on",on); toast(on?"Peltolohkot näkyvissä (zoomaa lähelle)":"Peltolohkot piilotettu",1500); }
+  };
+}
+
+/* Ruokaviraston peruslohko pisteestä */
+function toWGS(x,y){
+  if(Math.abs(x)<=180&&Math.abs(y)<=90) return [y,x];
+  if(y>8e6){ const ll=L.CRS.EPSG3857.unproject(L.point(x,y)); return [ll.lat,ll.lng]; }
+  if(window.proj4){ const [lon,lat]=proj4("EPSG:3067","EPSG:4326",[x,y]); return [lat,lon]; }
+  return null;
+}
+async function lookupParcel(map,latlng){
+  const size=map.getSize(), b=map.getBounds();
+  const sw=L.CRS.EPSG3857.project(b.getSouthWest()), ne=L.CRS.EPSG3857.project(b.getNorthEast());
+  const pt=map.latLngToContainerPoint(latlng).round();
+  const q=new URLSearchParams({SERVICE:"WMS",VERSION:"1.1.1",REQUEST:"GetFeatureInfo",LAYERS:LPIS_LAYER,QUERY_LAYERS:LPIS_LAYER,STYLES:"",SRS:"EPSG:3857",
+    BBOX:[sw.x,sw.y,ne.x,ne.y].join(","),WIDTH:size.x,HEIGHT:size.y,X:pt.x,Y:pt.y,INFO_FORMAT:"application/json",FEATURE_COUNT:"1"});
+  const r=await fetch(LPIS_URL+"?"+q.toString()); if(!r.ok) throw new Error("http "+r.status);
+  const j=await r.json(); const f=(j.features||[])[0]; if(!f) return null;
+  const p=f.properties||{}; const g=f.geometry;
+  let ring=null;
+  if(g){ if(g.type==="Polygon") ring=g.coordinates[0]; else if(g.type==="MultiPolygon") ring=g.coordinates.map(c=>c[0]).sort((a,b)=>b.length-a.length)[0]; }
+  let pts=ring?ring.map(c=>toWGS(c[0],c[1])).filter(Boolean):[];
+  if(pts.length>2){const a=pts[0],z=pts[pts.length-1]; if(a[0]===z[0]&&a[1]===z[1]) pts.pop();}
+  pts=simplify(pts);
+  const key=re=>{const k=Object.keys(p).find(k=>re.test(k)); return k?p[k]:undefined;};
+  let tunnus=key(/peruslohko.?tunnus|lohko.?tunnus|^tunnus$|block.?id|localid|^id$/i) ?? "";
+  if(typeof tunnus==="object") tunnus=JSON.stringify(tunnus);
+  let ala=key(/pinta.?ala|^ala$|area/i); ala=ala!=null?+ala:NaN;
+  if(ala>1000) ala=ala/10000;
+  if(!(ala>0)&&pts.length>2) ala=areaHa(pts);
+  return {tunnus:String(tunnus||""),ala:ala>0?+ala.toFixed(2):"",alue:pts.length>2?toFlat(pts):null,keskus:pts.length>2?centroid(pts):[+latlng.lat.toFixed(6),+latlng.lng.toFixed(6)],props:p};
+}
+
+/* ---------- karttavalitsin ---------- */
+let picker=null;
+function openPicker({mode="point",modes=["point"],start=null,title="Valitse sijainti",autoGPS=false},onDone){
+  const el=$("#picker"); el.classList.add("open"); $("#pkTitle").textContent=title;
+  if(!picker){ picker=makeMap("pickMap"); }
+  const api=picker, m=api.map; setTimeout(()=>m.invalidateSize(),50);
+  ctlButtons($("#pkCtl"),api);
+  let cur=mode, drawPts=[], drawLayer=null, parcel=null, parcelLayer=null;
+  const clearDraw=()=>{ if(drawLayer){m.removeLayer(drawLayer);drawLayer=null;} if(parcelLayer){m.removeLayer(parcelLayer);parcelLayer=null;} };
+  const labels={point:"Piste",parcel:"Napauta lohkoa",draw:"Piirrä raja"};
+  const info=t=>$("#pkInfo").innerHTML=t;
+  const renderDraw=()=>{ if(drawLayer) m.removeLayer(drawLayer);
+    const ll=drawPts.map(p=>L.latLng(p[0],p[1]));
+    drawLayer=L.layerGroup([drawPts.length>2?L.polygon(ll,{color:"#d9a441",weight:3,fillOpacity:.3}):L.polyline(ll,{color:"#d9a441",weight:3}),...ll.map(x=>L.circleMarker(x,{radius:5,color:"#fff",weight:2,fillColor:"#d9a441",fillOpacity:1}))]).addTo(m);
+    info(drawPts.length>2?`${drawPts.length} kulmaa · ${fmtNum(areaHa(drawPts),2)} ha`:`Napauta lohkon kulmat järjestyksessä (${drawPts.length}/3+)`); };
+  const setMode=md=>{ cur=md; el.className="picker open mode-"+md; clearDraw(); parcel=null; drawPts=[];
+    $("#pkModes").style.display=modes.length>1?"":"none";
+    $("#pkModes").innerHTML=modes.map(x=>`<button data-m="${x}" class="${x===md?"on":""}">${labels[x]}</button>`).join("");
+    $("#pkBtns").innerHTML= md==="draw"?`<button class="btn sec2 small" id="pkUndo">Kumoa piste</button>`:md==="point"?`<button class="btn sec2 small" id="pkGps">📍 Käytä GPS-sijaintia</button>`:"";
+    if(md==="point") info("Siirrä karttaa niin, että neula osuu oikeaan kohtaan");
+    if(md==="parcel") info(m.getZoom()<13?"Zoomaa pellon kohdalle ja napauta lohkoa":"Napauta peltolohkoa kartalla");
+    if(md==="draw") renderDraw();
+    const u=$("#pkUndo"); if(u) u.onclick=()=>{drawPts.pop();renderDraw();};
+    const g=$("#pkGps"); if(g) g.onclick=async()=>{const r=await api.locate(17); if(r) info(`GPS-tarkkuus ±${r.acc} m – voit vielä siirtää neulaa`);};
+  };
+  $("#pkModes").onclick=e=>{const b=e.target.closest("button"); if(b) setMode(b.dataset.m);};
+  const onClick=async e=>{
+    if(cur==="draw"){ drawPts.push([+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)]); renderDraw(); }
+    if(cur==="parcel"){
+      info("Haetaan lohkoa…");
+      try{
+        const r=await lookupParcel(m,e.latlng);
+        if(parcelLayer){m.removeLayer(parcelLayer);parcelLayer=null;}
+        if(!r){ parcel=null; info("Kohdasta ei löytynyt peltolohkoa. Napauta lohkon sisälle tai piirrä raja."); return; }
+        parcel=r;
+        if(r.alue) parcelLayer=L.polygon(toPts(r.alue),{color:"#d9a441",weight:3,fillOpacity:.3}).addTo(m);
+        else parcelLayer=L.circleMarker(e.latlng,{radius:8,color:"#d9a441"}).addTo(m);
+        info(`<b style="color:var(--text)">${r.tunnus?"Lohko "+esc(r.tunnus):"Lohko valittu"}</b>${r.ala?` · ${fmtNum(r.ala,2)} ha`:""}${r.alue?"":" (rajaa ei saatu)"}`);
+      }catch(err){
+        info("Ruokaviraston lohkotietoa ei saatu. Käytä <b>Piirrä raja</b> tai <b>Piste</b>.");
+      }
+    }
+  };
+  m.off("click"); m.on("click",onClick);
+  const close=()=>{ el.classList.remove("open"); clearDraw(); m.off("click"); };
+  $("#pkCancel").onclick=close;
+  $("#pkDone").onclick=()=>{
+    let res=null;
+    if(cur==="point"){ const c=m.getCenter(); res={keskus:[+c.lat.toFixed(6),+c.lng.toFixed(6)]}; }
+    if(cur==="draw"){ if(drawPts.length<3){toast("Merkitse vähintään 3 kulmaa");return;} res={alue:toFlat(drawPts),keskus:centroid(drawPts),ala:+areaHa(drawPts).toFixed(2)}; }
+    if(cur==="parcel"){ if(!parcel){toast("Napauta ensin lohkoa");return;} res=parcel; }
+    close(); onDone(res);
+  };
+  setMode(mode);
+  if(start){ m.setView(start,Math.max(m.getZoom(),16)); }
+  else if(autoGPS){ api.locate(16); }
+}
+
+/* ---------- derived ---------- */
+const fieldById = id => state.fields.find(f=>f.id===id);
+const fieldName = id => fieldById(id)?.nimi || "(poistettu lohko)";
+const years = () => { const s=new Set(state.bales.map(b=>(b.pvm||"").slice(0,4)).filter(Boolean)); s.add(String(new Date().getFullYear())); return [...s].sort().reverse(); };
+const balesInYear = () => state.bales.filter(b=>state.year==="kaikki"||(b.pvm||"").startsWith(state.year));
+const sortedFields = () => [...state.fields].sort((a,b)=>(a.nimi||"").localeCompare(b.nimi||"","fi"));
+function yearSelect(){
+  return `<select class="yr" id="yearSel">${years().map(y=>`<option ${y===state.year?"selected":""}>${y}</option>`).join("")}<option value="kaikki" ${state.year==="kaikki"?"selected":""}>Kaikki vuodet</option></select>`;
+}
+
+/* ---------- näkymät ---------- */
+let mainMap=null, mainLayer=null;
+function render(){
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===state.tab));
+  $("#title").textContent={paalaukset:"Paalaukset",kartta:"Kartta",lohkot:"Peltolohkot",yhteenveto:"Yhteenveto"}[state.tab];
+  $("#fab").style.display=(state.tab==="yhteenveto")?"none":"";
+  const v=$("#view");
+  if(state.tab==="kartta"){ renderMap(); }
+  else {
+    if(mainMap){ mainMap.map.remove(); mainMap=null; }
+    if(state.tab==="paalaukset") v.innerHTML=viewBales();
+    if(state.tab==="lohkot") v.innerHTML=viewFields();
+    if(state.tab==="yhteenveto") v.innerHTML=viewSummary();
+  }
+  const ys=$("#yearSel"); if(ys) ys.onchange=e=>{state.year=e.target.value;render();};
+}
+
+function renderMap(){
+  const v=$("#view");
+  if(!mainMap){
+    v.innerHTML=`<div class="toolbar">${yearSelect()}<span class="s">Paalit valitulta vuodelta</span></div><div style="position:relative"><div id="mainMap"></div><div class="mapctl" style="top:20px" id="mainCtl"></div></div>`;
+    mainMap=makeMap("mainMap"); ctlButtons($("#mainCtl"),mainMap);
+    setTimeout(()=>mainMap.map.invalidateSize(),60);
+  }
+  const m=mainMap.map;
+  if(mainLayer) m.removeLayer(mainLayer);
+  const items=[];
+  state.fields.forEach(f=>{
+    const pts=toPts(f.alue);
+    let lay;
+    if(pts.length>2) lay=L.polygon(pts,{color:"#d9a441",weight:3,fillOpacity:.25});
+    else if(f.keskus) lay=L.circleMarker(f.keskus,{radius:7,color:"#fff",weight:2,fillColor:"#2f5d34",fillOpacity:1});
+    if(!lay) return;
+    lay.bindTooltip(esc(f.nimi),{permanent:true,direction:"center",className:"lbl"});
+    lay.on("click",()=>fieldSheet(f)); items.push(lay);
+  });
+  balesInYear().filter(b=>b.sijainti).forEach(b=>{
+    const mk=L.marker(b.sijainti,{icon:L.divIcon({className:"",html:`<div style="background:#d9a441;color:#fff;font-weight:700;border:2px solid #fff;border-radius:14px;min-width:28px;height:28px;padding:0 6px;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.4)">${b.kpl}</div>`,iconSize:[28,28],iconAnchor:[14,14]})});
+    mk.on("click",()=>baleSheet(b)); items.push(mk);
+  });
+  mainLayer=L.featureGroup(items).addTo(m);
+  if(items.length&&!renderMap._fitted){ try{ m.fitBounds(mainLayer.getBounds(),{padding:[40,40],maxZoom:16}); }catch(e){} renderMap._fitted=true; }
+  else if(!items.length&&!renderMap._fitted){ renderMap._fitted=true; }
+  const ys=$("#yearSel"); if(ys) ys.onchange=e=>{state.year=e.target.value;renderMap();};
+}
+
+function viewBales(){
+  const list=balesInYear().sort((a,b)=>(b.pvm||"").localeCompare(a.pvm||"")||(b.luotu||0)-(a.luotu||0));
+  const total=list.reduce((s,b)=>s+(+b.kpl||0),0);
+  let h=`<div class="toolbar">${yearSelect()}<span class="s">${fmtNum(total)} paalia</span></div>`;
+  if(!state.fields.length) return h+`<div class="card"><div class="empty">Lisää ensin peltolohko, jolta paalaat.<br><br><button class="btn" data-act="newField">Lisää lohko kartalta</button></div></div>`;
+  if(!list.length) return h+`<div class="card"><div class="empty">Ei paalauksia ${state.year==="kaikki"?"":"vuodelta "+esc(state.year)}.<br>Lisää paalaus +-napista.</div></div>`;
+  const groups={}; list.forEach(b=>{(groups[b.pvm]=groups[b.pvm]||[]).push(b)});
+  for(const [d,items] of Object.entries(groups)){
+    const sum=items.reduce((s,b)=>s+(+b.kpl||0),0);
+    h+=`<div class="sec">${esc(fmtDate(d))} · ${fmtNum(sum)} kpl</div><div class="card">`;
+    h+=items.map(b=>`<div class="row tap" data-act="editBale" data-id="${esc(b.id)}">
+      <div class="grow"><div class="t">${esc(fieldName(b.lohko))}${b.sijainti?" 📍":""}</div>
+      <div class="s">${esc(b.tyyppi)} · ${esc(b.laatu)}${b.sato?" · "+esc(b.sato):""}${b.varasto?" · "+esc(b.varasto):""}</div>
+      ${b.huom?`<div class="s">${esc(b.huom)}</div>`:""}</div>
+      <div class="num">${fmtNum(b.kpl)}</div></div>`).join("");
+    h+=`</div>`;
+  }
+  return h;
+}
+
+function viewFields(){
+  const fs=sortedFields();
+  const tools=`<div class="toolbar">${yearSelect()}<span><button class="link" data-act="import">Tuo</button> <button class="link" data-act="backup">Varmuuskopio</button></span></div>`;
+  if(!fs.length) return tools+`<div class="card"><div class="empty">Ei vielä lohkoja.<br>Lisää lohko kartalta napauttamalla tai piirtämällä.<br><br><button class="btn" data-act="newField">Lisää lohko kartalta</button></div></div>`;
+  const yb=balesInYear();
+  let h=tools+`<div class="s" style="margin:6px 4px 0">${fs.length} lohkoa · ${fmtNum(fs.reduce((s,f)=>s+(+f.ala||0),0),2)} ha</div><div class="card">`;
+  h+=fs.map(f=>{
+    const n=yb.filter(b=>b.lohko===f.id).reduce((s,b)=>s+(+b.kpl||0),0);
+    return `<div class="row tap" data-act="editField" data-id="${esc(f.id)}">
+      ${shapeSvg(f.alue)||(f.keskus?`<div style="width:44px;text-align:center;font-size:22px">📍</div>`:`<div style="width:44px"></div>`)}<div class="grow"><div class="t">${esc(f.nimi)}</div>
+      <div class="s">${f.tunnus?esc(f.tunnus)+" · ":""}${f.ala?fmtNum(f.ala,2)+" ha":"pinta-ala puuttuu"}</div></div>
+      <div style="text-align:right"><div class="num">${fmtNum(n)}</div><div class="s" style="font-size:12px">paalia</div></div></div>`;
+  }).join("");
+  return h+`</div>`;
+}
+
+function viewSummary(){
+  const yb=balesInYear();
+  const total=yb.reduce((s,b)=>s+(+b.kpl||0),0);
+  const usedFields=new Set(yb.map(b=>b.lohko));
+  const ha=[...usedFields].reduce((s,id)=>s+(+(fieldById(id)?.ala)||0),0);
+  let h=`<div class="toolbar">${yearSelect()}<button class="link" data-act="export">Vie CSV</button></div>
+  <div class="stats">
+    <div class="stat"><b>${fmtNum(total)}</b><span>paalia</span></div>
+    <div class="stat"><b>${fmtNum(usedFields.size)}</b><span>lohkoa</span></div>
+    <div class="stat"><b>${ha?fmtNum(total/ha,1):"–"}</b><span>paalia / ha</span></div>
+  </div>`;
+  if(!yb.length) return h+`<div class="card"><div class="empty">Ei paalauksia valitulta ajalta.</div></div>`;
+  const per={}; yb.forEach(b=>{per[b.lohko]=(per[b.lohko]||0)+(+b.kpl||0)});
+  const max=Math.max(...Object.values(per));
+  h+=`<div class="sec">Lohkoittain</div><div class="card">`+Object.entries(per).sort((a,b)=>b[1]-a[1]).map(([id,n])=>{
+    const f=fieldById(id); const pha=f?.ala?` · ${fmtNum(n/f.ala,1)} kpl/ha`:"";
+    return `<div class="row"><div class="grow"><div class="t">${esc(fieldName(id))}</div><div class="s">${f?.ala?fmtNum(f.ala,2)+" ha":""}${pha}</div><div class="bar"><i style="width:${(n/max*100).toFixed(1)}%"></i></div></div><div class="num">${fmtNum(n)}</div></div>`;
+  }).join("")+`</div>`;
+  const grp=(key,label)=>{const g={};yb.forEach(b=>{const k=b[key]||"–";g[k]=(g[k]||0)+(+b.kpl||0)});
+    return `<div class="sec">${label}</div><div class="card">`+Object.entries(g).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div class="row"><div class="grow">${esc(k)}</div><div class="num">${fmtNum(n)}</div></div>`).join("")+`</div>`;};
+  h+=grp("laatu","Laatu")+grp("tyyppi","Paalityyppi")+grp("sato","Sato");
+  const st={}; yb.forEach(b=>{if(b.varasto){st[b.varasto]=(st[b.varasto]||0)+(+b.kpl||0)}});
+  if(Object.keys(st).length) h+=`<div class="sec">Varastopaikat</div><div class="card">`+Object.entries(st).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div class="row"><div class="grow">${esc(k)}</div><div class="num">${fmtNum(n)}</div></div>`).join("")+`</div>`;
+  return h;
+}
+
+/* ---------- lomakkeet ---------- */
+function openSheet(html,after){
+  $("#sheetBody").innerHTML=html; $("#veil").classList.add("open"); $("#sheet").classList.add("open");
+  $("#sheet").scrollTop=0; after&&after();
+}
+function closeSheet(){ $("#veil").classList.remove("open"); $("#sheet").classList.remove("open"); }
+$("#veil").onclick=closeSheet;
+function chips(name,opts,val){ return `<div class="chips" data-chips="${name}">${opts.map(o=>`<button type="button" class="${o===val?"on":""}" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`; }
+function bindChips(){ document.querySelectorAll("[data-chips]").forEach(c=>c.onclick=e=>{const b=e.target.closest("button");if(!b)return;c.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));}); }
+const chipVal=name=>document.querySelector(`[data-chips="${name}"] button.on`)?.dataset.v||"";
+function lastBale(){ return [...state.bales].sort((a,b)=>(b.luotu||0)-(a.luotu||0))[0]; }
+
+function baleSheet(b){
+  if(!state.fields.length){ toast("Lisää ensin lohko"); newFieldFlow(); return; }
+  const isNew=!b; const last=lastBale()||{};
+  b=b||{pvm:todayISO(),kpl:0,lohko:last.lohko||sortedFields()[0].id,tyyppi:last.tyyppi||TYPES[0],laatu:last.laatu||KINDS[0],sato:last.sato||CUTS[0],varasto:""};
+  let loc=b.sijainti||null, lohkoTouched=!isNew;
+  const places=[...new Set(state.bales.map(x=>x.varasto).filter(Boolean))];
+  openSheet(`
+    <h2>${isNew?"Uusi paalaus":"Muokkaa paalausta"}<button class="link" data-act="close">Peruuta</button></h2>
+    <div class="counter">
+      <button type="button" id="minus">−</button>
+      <div><input id="kpl" type="number" inputmode="numeric" min="0" value="${+b.kpl||0}"><small>paalia</small></div>
+      <button type="button" class="plus" id="plus">+</button>
+    </div>
+    <div class="card loc">
+      <div class="head"><b>📍 Sijainti</b><span class="val" id="locVal"></span></div>
+      <div class="btns" style="margin-top:10px">
+        <button type="button" class="btn sec2 small" id="locGps">Nykyinen (GPS)</button>
+        <button type="button" class="btn sec2 small" id="locMap">Kartalta</button>
+      </div>
+    </div>
+    <div class="f">
+      <label><span>Lohko</span><select id="lohko">${sortedFields().map(f=>`<option value="${esc(f.id)}" ${f.id===b.lohko?"selected":""}>${esc(f.nimi)}</option>`).join("")}</select></label>
+      <label><span>Päivämäärä</span><input id="pvm" type="date" value="${esc(b.pvm)}"></label>
+      <label><span>Varastopaikka</span><input id="varasto" list="places" placeholder="esim. Ladon pääty" value="${esc(b.varasto)}"><datalist id="places">${places.map(p=>`<option value="${esc(p)}">`).join("")}</datalist></label>
+    </div>
+    <div class="sec" style="margin-top:12px">Paalityyppi</div>${chips("tyyppi",TYPES,b.tyyppi)}
+    <div class="sec">Laatu</div>${chips("laatu",KINDS,b.laatu)}
+    <div class="sec">Sato</div>${chips("sato",CUTS,b.sato)}
+    <div class="f"><label><textarea id="huom" placeholder="Muistiinpanot (kosteus, kääreet, ostaja…)">${esc(b.huom)}</textarea></label></div>
+    <button class="btn" id="saveB">Tallenna</button>
+    ${isNew?"":`<button class="btn del" id="delB">Poista paalaus</button>
+    <div class="confirm" id="confB"><button class="btn sec2" id="noB">Peruuta</button><button class="btn" style="background:var(--red)" id="yesB">Poista</button></div>`}
+  `,()=>{
+    bindChips();
+    const k=$("#kpl"); const step=d=>{k.value=Math.max(0,(+k.value||0)+d);};
+    $("#plus").onclick=()=>step(1); $("#minus").onclick=()=>step(-1);
+    $("#lohko").onchange=()=>{lohkoTouched=true;};
+    const showLoc=(extra="")=>{ $("#locVal").innerHTML=loc?`${fmtLoc(loc)}${extra} <button type="button" class="link" id="locClr" style="color:var(--red);font-size:13px">Poista</button>`:"ei merkitty";
+      const c=$("#locClr"); if(c) c.onclick=()=>{loc=null;showLoc();}; };
+    const autoField=()=>{ if(lohkoTouched||!loc) return; const f=fieldAt(loc); if(f){ $("#lohko").value=f.id; toast(`Lohko: ${f.nimi}`,1600);} };
+    const gps=async()=>{ $("#locVal").textContent="Haetaan GPS…"; try{ const g=await getGPS(); loc=g.c; showLoc(` ±${g.acc} m`); autoField(); }catch(e){ showLoc(); toast(e.message,3500); } };
+    $("#locGps").onclick=gps;
+    $("#locMap").onclick=()=>openPicker({mode:"point",start:loc||fieldById($("#lohko").value)?.keskus,autoGPS:!loc,title:"Paalien sijainti"},r=>{ if(r){loc=r.keskus;showLoc();autoField();} });
+    showLoc();
+    if(isNew && prefs.autoGps!==false) gps();
+    $("#saveB").onclick=async()=>{
+      const kpl=Math.round(+k.value||0);
+      if(kpl<=0){toast("Anna paalien määrä");return;}
+      if(!$("#pvm").value){toast("Anna päivämäärä");return;}
+      const id=b.id||uid();
+      const obj={lohko:$("#lohko").value,pvm:$("#pvm").value,kpl,tyyppi:chipVal("tyyppi"),laatu:chipVal("laatu"),sato:chipVal("sato"),varasto:$("#varasto").value.trim(),sijainti:loc,huom:$("#huom").value.trim(),luotu:b.luotu||Date.now()};
+      try{ await store.save("paalaukset",id,obj); closeSheet(); toast(`Tallennettu: ${kpl} paalia`); if(state.year!=="kaikki"&&!obj.pvm.startsWith(state.year)){state.year=obj.pvm.slice(0,4);render();} }catch(e){}
+    };
+    if(!isNew){
+      $("#delB").onclick=()=>{$("#confB").classList.add("on");$("#delB").style.display="none";};
+      $("#noB").onclick=()=>{$("#confB").classList.remove("on");$("#delB").style.display="";};
+      $("#yesB").onclick=async()=>{await store.remove("paalaukset",b.id);closeSheet();toast("Poistettu");};
+    }
+  });
+}
+
+function newFieldFlow(){
+  openPicker({mode:"parcel",modes:["parcel","draw","point"],autoGPS:true,title:"Uusi lohko"},r=>{ if(r) fieldSheet(null,r); });
+}
+
+function fieldSheet(f,geo){
+  const isNew=!(f&&f.id); f={...(f||{})};
+  if(geo){ if(geo.alue) f.alue=geo.alue; else delete f.alue; f.keskus=geo.keskus; if(geo.tunnus&&!f.tunnus) f.tunnus=geo.tunnus; if(geo.ala!==undefined&&geo.ala!==""&&(isNew||!f.ala||geo.alue)) f.ala=geo.ala; }
+  const used=f.id?state.bales.filter(b=>b.lohko===f.id).length:0;
+  openSheet(`
+    <h2>${isNew?"Uusi peltolohko":"Muokkaa lohkoa"}<button class="link" data-act="close">Peruuta</button></h2>
+    <div class="card loc">
+      <div class="head" style="justify-content:flex-start;gap:12px">${shapeSvg(f.alue,64)||`<div style="font-size:28px">📍</div>`}
+        <div style="flex:1"><div><b>${f.alue?"Raja merkitty":f.keskus?"Sijainti merkitty":"Ei sijaintia"}</b></div>
+        <div class="s">${f.alue?fmtNum(areaHa(toPts(f.alue)),2)+" ha kartalta":f.keskus?fmtLoc(f.keskus):"Merkitse lohko kartalle"}</div>
+        ${f.keskus?`<a class="link" style="padding:0;font-size:14px" href="${esc(appleUrl(f.keskus,f.nimi))}" target="_blank" rel="noopener">Avaa Apple Karttoihin ›</a>`:""}</div></div>
+      <div class="btns" style="margin-top:10px">
+        <button type="button" class="btn sec2 small" id="fMap">${f.keskus?"Muuta kartalta":"Valitse kartalta"}</button>
+        <button type="button" class="btn sec2 small" id="fGps">Nykyinen (GPS)</button>
+      </div>
+    </div>
+    <div class="f">
+      <label><span>Nimi</span><input id="nimi" placeholder="esim. Kotipelto" value="${esc(f.nimi)}"></label>
+      <label><span>Lohkotunnus</span><input id="tunnus" placeholder="valinnainen" value="${esc(f.tunnus)}"></label>
+      <label><span>Pinta-ala (ha)</span><input id="ala" type="text" inputmode="decimal" placeholder="0,00" value="${f.ala!=null&&f.ala!==""?esc(String(f.ala).replace(".",",")):""}"></label>
+      <label><textarea id="fhuom" placeholder="Muistiinpanot">${esc(f.huom)}</textarea></label>
+    </div>
+    <button class="btn" id="saveF">Tallenna</button>
+    ${isNew?"":`<button class="btn del" id="delF">Poista lohko</button>
+    <div class="confirm" id="confF"><button class="btn sec2" id="noF">Peruuta</button><button class="btn" style="background:var(--red)" id="yesF">Poista</button></div>
+    ${used?`<div class="warn">Lohkolla on ${used} paalausmerkintää. Ne säilyvät, mutta näkyvät nimellä "(poistettu lohko)".</div>`:""}`}
+  `,()=>{
+    const snapshot=()=>({...f,nimi:$("#nimi").value,tunnus:$("#tunnus").value,ala:$("#ala").value.trim().replace(",",".")===""?"":+$("#ala").value.trim().replace(",","."),huom:$("#fhuom").value});
+    $("#fMap").onclick=()=>{ const cur=snapshot(); openPicker({mode:"parcel",modes:["parcel","draw","point"],start:cur.keskus,autoGPS:!cur.keskus,title:cur.nimi||"Lohko"},r=>{ if(r) fieldSheet(cur,{...r,_replace:true}); }); };
+    $("#fGps").onclick=async()=>{ try{ toast("Haetaan GPS…",1200); const g=await getGPS(); const cur=snapshot(); delete cur.alue; fieldSheet(cur,{keskus:g.c}); }catch(e){toast(e.message,3500);} };
+    if(isNew && !$("#nimi").value) setTimeout(()=>$("#nimi").focus(),350);
+    $("#saveF").onclick=async()=>{
+      const nimi=$("#nimi").value.trim(); if(!nimi){toast("Anna lohkolle nimi");return;}
+      const alaRaw=$("#ala").value.trim().replace(",","."); const ala=alaRaw===""?"":+alaRaw;
+      if(alaRaw!==""&&!(ala>=0)){toast("Tarkista pinta-ala");return;}
+      const id=f.id||uid();
+      await store.save("lohkot",id,{nimi,tunnus:$("#tunnus").value.trim(),ala,huom:$("#fhuom").value.trim(),alue:f.alue||null,keskus:f.keskus||null,luotu:f.luotu||Date.now()});
+      closeSheet(); toast("Lohko tallennettu");
+    };
+    if(!isNew){
+      $("#delF").onclick=()=>{$("#confF").classList.add("on");$("#delF").style.display="none";};
+      $("#noF").onclick=()=>{$("#confF").classList.remove("on");$("#delF").style.display="";};
+      $("#yesF").onclick=async()=>{await store.remove("lohkot",f.id);closeSheet();toast("Lohko poistettu");};
+    }
+  });
+}
+
+/* ---------- tuonti ---------- */
+const TUNNUS_RE=/(?:^|[^\d])(\d{3}-\d{5,7}-\d{1,2}|\d{9,11})(?!\d)/;
+function parseFields(text){
+  const out=[];
+  text.split(/\r?\n/).forEach(raw=>{
+    let line=raw.trim(); if(!line) return;
+    let tunnus="", ala="";
+    const cells=line.includes("\t")?line.split("\t"):line.includes(";")?line.split(";"):null;
+    const rest=[];
+    (cells||[line]).forEach(c0=>{
+      let c=c0.trim(); if(!c) return;
+      if(!tunnus){const m=c.match(TUNNUS_RE); if(m){tunnus=m[1]; c=c.replace(m[1]," ").trim();}}
+      if(ala===""){const m=c.match(/(^|\s)(\d{1,4}[.,]\d{1,4})\s*(ha)?(?=\s|$)/i)||c.match(/(^|\s)(\d{1,4})\s*ha(?=\s|$)/i); if(m){ala=+m[2].replace(",","."); c=c.replace(m[0]," ").trim();}}
+      if(c) rest.push(c);
+    });
+    let nimi=rest.join(" ").replace(/\s+/g," ").replace(/^[-–:,.\s]+|[-–:,.\s]+$/g,"");
+    if(!tunnus && ala==="" && /nimi|tunnus|pinta|lohko/i.test(nimi)) return;
+    if(!nimi) nimi=tunnus; if(!nimi) return;
+    out.push({nimi,tunnus,ala});
+  });
+  return out;
+}
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+async function readGeoFile(file){
+  const n=file.name.toLowerCase();
+  if(n.endsWith(".kmz")){
+    if(!window.JSZip) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+    const zip=await JSZip.loadAsync(file); const k=Object.keys(zip.files).find(x=>x.toLowerCase().endsWith(".kml"));
+    if(!k) throw new Error("KMZ-tiedostosta ei löytynyt KML:ää"); return parseKML(await zip.files[k].async("string"));
+  }
+  const text=await file.text(); const t=text.trim();
+  if(n.endsWith(".gpx")||/<gpx/i.test(t)) return parseGPX(text);
+  if(n.endsWith(".kml")||/<kml/i.test(t)) return parseKML(text);
+  if(t.startsWith("{")) return parseGeoJSON(t);
+  throw new Error("Tuntematon tiedostomuoto");
+}
+const kids=(el,tag)=>[...el.getElementsByTagName(tag)];
+const txt=(el,tag)=>{const c=[...el.children].find(x=>x.localName===tag);return c?c.textContent.trim():"";};
+function mkGeo(nimi,pts,props={}){
+  if(pts.length>2){const a=pts[0],z=pts[pts.length-1]; if(a[0]===z[0]&&a[1]===z[1]) pts=pts.slice(0,-1);}
+  if(pts.length<3) return null; pts=simplify(pts);
+  return {nimi:(nimi||"").trim(),tunnus:props.tunnus||"",ala:+areaHa(pts).toFixed(2),alue:toFlat(pts),keskus:centroid(pts)};
+}
+function parseKML(xml){
+  const d=new DOMParser().parseFromString(xml,"text/xml"); const out=[];
+  kids(d,"Placemark").forEach(pm=>{ const name=txt(pm,"name");
+    const cEl=kids(pm,"outerBoundaryIs")[0]?.getElementsByTagName("coordinates")[0]||kids(pm,"LinearRing")[0]?.getElementsByTagName("coordinates")[0]||kids(pm,"LineString")[0]?.getElementsByTagName("coordinates")[0];
+    if(!cEl) return;
+    const pts=cEl.textContent.trim().split(/\s+/).map(s=>s.split(",").map(Number)).filter(a=>a.length>=2&&!isNaN(a[0])&&!isNaN(a[1])).map(a=>[a[1],a[0]]);
+    const g=mkGeo(name,pts,{tunnus:(name.match(TUNNUS_RE)||[])[1]}); if(g) out.push(g); });
+  return out;
+}
+function parseGPX(xml){
+  const d=new DOMParser().parseFromString(xml,"text/xml"); const out=[];
+  const grab=(el,t)=>kids(el,t).map(p=>[+p.getAttribute("lat"),+p.getAttribute("lon")]).filter(p=>!isNaN(p[0])&&!isNaN(p[1]));
+  kids(d,"trk").forEach(t=>{const g=mkGeo(txt(t,"name"),grab(t,"trkpt")); if(g) out.push(g);});
+  kids(d,"rte").forEach(t=>{const g=mkGeo(txt(t,"name"),grab(t,"rtept")); if(g) out.push(g);});
+  return out;
+}
+function parseGeoJSON(text){
+  const j=JSON.parse(text); const feats=j.type==="FeatureCollection"?j.features:j.type==="Feature"?[j]:[{type:"Feature",geometry:j,properties:{}}];
+  const out=[];
+  feats.forEach(f=>{ const g=f.geometry||{}, p=f.properties||{}; let ring=null;
+    if(g.type==="Polygon") ring=g.coordinates[0]; else if(g.type==="MultiPolygon") ring=g.coordinates.map(c=>c[0]).sort((a,b)=>b.length-a.length)[0]; else if(g.type==="LineString") ring=g.coordinates;
+    if(!ring) return;
+    const find=re=>{const k=Object.keys(p).find(k=>re.test(k));return k?String(p[k]):"";};
+    const tunnus=find(/tunnus|block_id|lohko.?id|parcel/i), nimi=find(/^(nimi|name|lohkon.?nimi)$/i)||tunnus;
+    const r=mkGeo(nimi,ring.map(c=>toWGS(c[0],c[1])).filter(Boolean),{tunnus}); if(r) out.push(r); });
+  return out;
+}
+function importSheet(){
+  openSheet(`<h2>Tuo lohkot<button class="link" data-act="close">Peruuta</button></h2>
+    <div class="card" style="padding:14px">
+      <div style="font-weight:600;margin-bottom:4px">Karttatiedostosta</div>
+      <div class="s" style="margin-bottom:10px">GPX, KML, KMZ tai GeoJSON. Pinta-ala lasketaan rajauksesta.</div>
+      <label class="btn sec2">Valitse tiedosto<input type="file" id="geoFile" accept=".gpx,.kml,.kmz,.geojson,.json" multiple style="display:none"></label>
+    </div>
+    <div class="sec">Tai liitä tekstinä</div>
+    <p class="s" style="margin:0 0 8px">Yksi lohko riville: nimi, lohkotunnus ja pinta-ala missä järjestyksessä tahansa.</p>
+    <textarea class="export" id="imp" style="height:110px" placeholder="Kotipelto 1234567890 3,52&#10;Rantapelto 1234567891 2,10 ha"></textarea>
+    <div id="prev"></div>
+    <button class="btn" id="doImp" style="margin-top:10px" disabled>Tuo</button>`,()=>{
+    let parsed=[], fromFile=[];
+    const upd=()=>{
+      const all=[];
+      [...fromFile,...parseFields($("#imp").value)].forEach(p=>{
+        const m=all.find(q=>(p.tunnus&&q.tunnus===p.tunnus)||(p.nimi&&q.nimi&&q.nimi.toLowerCase()===p.nimi.toLowerCase()));
+        if(!m){all.push({...p});return;}
+        if(p.alue&&!m.alue){m.alue=p.alue;m.keskus=p.keskus;} if(p.tunnus&&!m.tunnus)m.tunnus=p.tunnus; if(!p.alue&&p.ala!=="")m.ala=p.ala; if(!m.nimi)m.nimi=p.nimi;
+      });
+      const byT=new Map(state.fields.filter(f=>f.tunnus).map(f=>[f.tunnus,f])), byN=new Map(state.fields.map(f=>[(f.nimi||"").toLowerCase(),f]));
+      parsed=[]; let dup=0;
+      all.forEach(p=>{ const ex=(p.tunnus&&byT.get(p.tunnus))||byN.get((p.nimi||"").toLowerCase()); if(ex){ if(p.alue&&!ex.alue) parsed.push({...p,_merge:ex}); else dup++; } else parsed.push(p); });
+      $("#prev").innerHTML=all.length?`<div class="sec">Esikatselu · ${parsed.length} tuotavaa${dup?` · ${dup} jo olemassa`:""}</div><div class="card">`+
+        parsed.slice(0,60).map(p=>`<div class="row">${p.alue?shapeSvg(p.alue,40):""}<div class="grow"><div class="t">${esc(p.nimi||"(nimetön)")}</div><div class="s">${p._merge?"lisätään raja olemassa olevaan":[p.tunnus,p.alue?"raja kartalta":""].filter(Boolean).join(" · ")||"ei tunnusta"}</div></div><div>${p.ala!==""?fmtNum(p.ala,2)+" ha":"–"}</div></div>`).join("")+`</div>`:"";
+      $("#doImp").disabled=!parsed.length; $("#doImp").textContent=parsed.length?`Tuo ${parsed.length} lohkoa`:"Tuo";
+    };
+    $("#imp").oninput=upd;
+    $("#geoFile").onchange=async e=>{ fromFile=[]; for(const file of e.target.files){ try{ fromFile.push(...await readGeoFile(file)); }catch(err){ toast(file.name+": "+(err.message||"lukeminen epäonnistui"),3500); } } if(fromFile.length) toast(`Löytyi ${fromFile.length} aluetta`); upd(); };
+    $("#doImp").onclick=async()=>{
+      let n=0,k=state.fields.length;
+      for(const p of parsed){ const {_merge,...data}=p;
+        if(_merge) await store.save("lohkot",_merge.id,{..._merge,alue:data.alue,keskus:data.keskus,ala:_merge.ala!==""&&_merge.ala!=null?_merge.ala:data.ala});
+        else { if(!data.nimi) data.nimi="Lohko "+(++k); await store.save("lohkot",uid(),{huom:"",...data,luotu:Date.now()}); }
+        n++; }
+      closeSheet(); toast(`Tuotu ${n} lohkoa`);
+    };
+  });
+}
+
+/* ---------- vienti & varmuuskopio ---------- */
+async function shareOrDownload(name,mime,content){
+  const blob=new Blob([content],{type:mime});
+  try{ const file=new File([blob],name,{type:mime}); if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:name}); return; } }catch(e){ if(e.name==="AbortError") return; }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+}
+function exportSheet(){
+  const rows=[["Päivämäärä","Lohko","Lohkotunnus","Pinta-ala ha","Paalit kpl","Tyyppi","Laatu","Sato","Varasto","Leveysaste","Pituusaste","Muistiinpanot"]];
+  balesInYear().sort((a,b)=>(a.pvm||"").localeCompare(b.pvm||"")).forEach(b=>{const f=fieldById(b.lohko)||{};
+    rows.push([fmtDate(b.pvm),f.nimi||"(poistettu)",f.tunnus||"",f.ala!==undefined&&f.ala!==""?String(f.ala).replace(".",","):"",b.kpl,b.tyyppi,b.laatu,b.sato,b.varasto,b.sijainti?String(b.sijainti[0]).replace(".",","):"",b.sijainti?String(b.sijainti[1]).replace(".",","):"",b.huom]);});
+  const csv="﻿"+rows.map(r=>r.map(c=>{c=String(c??"");return /[;"\n]/.test(c)?`"${c.replace(/"/g,'""')}"`:c}).join(";")).join("\n");
+  shareOrDownload(`paalaukset-${state.year}.csv`,"text/csv",csv);
+}
+function backupSheet(){
+  const d=readDB();
+  openSheet(`<h2>Varmuuskopio<button class="link" data-act="close">Sulje</button></h2>
+    <p class="s" style="margin:0 0 10px">Tiedot ovat vain tässä puhelimessa. Ota varmuuskopio silloin tällöin ja tallenna se esim. Tiedostot-appiin tai iCloudiin. Samalla tiedostolla siirrät tiedot uuteen puhelimeen.</p>
+    <div class="card" style="padding:14px"><b>${Object.keys(d.lohkot||{}).length}</b> lohkoa · <b>${Object.keys(d.paalaukset||{}).length}</b> paalausta</div>
+    <button class="btn" id="bkSave">Tallenna varmuuskopio</button>
+    <label class="btn sec2" style="margin-top:10px">Palauta varmuuskopiosta<input type="file" id="bkLoad" accept=".json,application/json" style="display:none"></label>
+    <div class="sec">Asetukset</div>
+    <div class="f"><label><span style="width:auto;flex:1;color:var(--text)">Hae GPS automaattisesti uuteen paalaukseen</span><input type="checkbox" id="autoGps" ${prefs.autoGps!==false?"checked":""} style="flex:0;width:22px;height:22px"></label></div>`,()=>{
+    $("#bkSave").onclick=()=>shareOrDownload(`paalikirja-${todayISO()}.json`,"application/json",JSON.stringify({app:"paalikirja",versio:1,...readDB()}));
+    $("#bkLoad").onchange=async e=>{ try{ const j=JSON.parse(await e.target.files[0].text()); if(!j.lohkot||!j.paalaukset) throw 0;
+        const cur=readDB(); const merged={lohkot:{...cur.lohkot,...j.lohkot},paalaukset:{...cur.paalaukset,...j.paalaukset}};
+        writeDB(merged); loadState(); render(); closeSheet(); toast(`Palautettu: ${Object.keys(j.lohkot).length} lohkoa, ${Object.keys(j.paalaukset).length} paalausta`,3000);
+      }catch(err){ toast("Tiedosto ei ole Paalikirjan varmuuskopio",3000); } };
+    $("#autoGps").onchange=e=>{prefs.autoGps=e.target.checked;savePrefs();};
+  });
+}
+
+/* ---------- tapahtumat ---------- */
+$("#tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;state.tab=b.dataset.tab;render();window.scrollTo(0,0);};
+$("#fab").onclick=()=>state.tab==="lohkot"?newFieldFlow():baleSheet();
+document.addEventListener("click",e=>{
+  const el=e.target.closest("[data-act]"); if(!el) return;
+  const a=el.dataset.act, id=el.dataset.id;
+  if(a==="close") closeSheet();
+  if(a==="editBale") baleSheet(state.bales.find(b=>b.id===id));
+  if(a==="editField") fieldSheet(fieldById(id));
+  if(a==="newField") newFieldFlow();
+  if(a==="export") exportSheet();
+  if(a==="import") importSheet();
+  if(a==="backup") backupSheet();
+});
+
+loadState(); render();
+if(!window.L) setStatus("Kartat eivät latautuneet – tarkista verkkoyhteys.");
+})();
+</script>
+</body>
+</html>
