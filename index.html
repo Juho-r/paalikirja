@@ -151,7 +151,13 @@ textarea.export{width:100%;height:150px;font:12px ui-monospace,Menlo,monospace;b
 const TYPES = ["Pyöröpaali","Kanttipaali","Minikanttipaali"];
 const KINDS = ["Kuiva heinä","Säilörehu","Esikuivattu","Olki"];
 const CUTS  = ["1. sato","2. sato","3. sato","4. sato"];
-const VERSIO = "1.4";
+const VERSIO = "1.5";
+// Tyypilliset hehtolitrapainot (kg/hl, kuiva vilja ~14 %). Muokattavissa lomakkeella.
+const HLP={"Kaura":55,"Ohra":64,"Kevätvehnä":76,"Syysvehnä":76,"Ruis":72,"Ruisvehnä":70,"Seosvilja":60,"Rypsi":66,"Rapsi":66,"Herne":78,"Härkäpapu":78};
+const hlpFor=k=>{ k=String(k||"").trim().toLowerCase(); const e=Object.entries(HLP).find(([n])=>n.toLowerCase()===k)||Object.entries(HLP).find(([n])=>k&&(k.includes(n.toLowerCase())||n.toLowerCase().includes(k))); return e?e[1]:""; };
+// Kuorman märkäpaino: tilavuus × hl-paino, korjattuna alkukosteudella (kuivan viljan hl-paino × (100−alku)/(100−14))
+function loadKg(o){ const m3=num(o.karry_m3), n=num(o.kuormat)===""?1:num(o.kuormat), tp=num(o.taytto)===""?100:num(o.taytto), hl=num(o.hlp), a=num(o.kosteus);
+  if(m3===""||hl===""||!(m3>0)||!(hl>0)) return ""; const kerroin=a===""?1:(100-a)/86; return m3*n*(tp/100)*hl*10*kerroin; }
 const WT={kylvo:{n:"Kylvö",i:"🌱",d:"Kasvi, lajike ja siemenmäärä"},lannoitus:{n:"Lannoitus",i:"🧪",d:"Lannoite, kg/ha ja ravinteet"},paalaus:{n:"Paalaus",i:"🟡",d:"Paalit, laatu ja varasto"},puinti:{n:"Puinti",i:"🌾",d:"Sato ja kosteus"},kuivaus:{n:"Kuivaus",i:"🔥",d:"Kuivauserä, kosteudet ja polttoaine"}};
 const CROPS=["Kaura","Ohra","Kevätvehnä","Syysvehnä","Ruis","Ruisvehnä","Seosvilja","Rypsi","Rapsi","Herne","Härkäpapu","Nurmi","Nurmi + suojavilja"];
 const FERTS=["Y-lannos","NPK-lannos","NP-lannos","Typpilannos","Lietelanta","Kuivalanta","Kalkki"];
@@ -517,8 +523,16 @@ function workSheet(t,w,pre){
   if(t==="kuivaus") fields=`<div class="f">
       <label><span>Erä / kuivuri</span><input id="w_era" list="dl_era" placeholder="esim. Erä 3" value="${esc(w.era)}">${dl("dl_era",prev("era"))}</label>
       <label><span>Kasvi</span><input id="w_kasvi" list="dl_kasvi" placeholder="esim. Kaura" value="${esc(w.kasvi)}">${dl("dl_kasvi",[...CROPS,...prev("kasvi")])}</label>
+      ${inp("w_kosteus","Alkukosteus %",dec(w.kosteus),"esim. 22")}</div>
+    <div class="sec">🚜 Kuormalaskuri</div>
+    <div class="f">
+      ${inp("w_karry_m3","Kärryn tilavuus m³",dec(w.karry_m3??prefs.karryM3??""),"esim. 12")}
+      ${inp("w_kuormat","Kuormia kpl",dec(w.kuormat??""),"1","numeric")}
+      ${inp("w_taytto","Täyttöaste %",dec(w.taytto??""),"100","numeric")}
+      ${inp("w_hlp","Hehtolitrapaino kg/hl",dec(w.hlp??hlpFor(w.kasvi)),"esim. 55")}</div>
+    <div class="s" style="margin:-4px 4px 8px">Laskee märän viljan painon kärryn koosta ja alkukosteudesta. Hehtolitrapaino on kuivan viljan tyypillinen arvo; vaihda se omaan mitattuun, jos tiedät sen.</div>
+    <div class="f">
       ${inp("w_maara","Märkä vilja kg",dec(w.maara),"esim. 12000")}
-      ${inp("w_kosteus","Alkukosteus %",dec(w.kosteus),"esim. 22")}
       ${inp("w_loppukosteus","Loppukosteus %",dec(w.loppukosteus),"14")}
       ${inp("w_oljy","Polttoöljy l",dec(w.oljy),"valinnainen")}</div>`;
   const lohkoOpts=(t==="kuivaus"?`<option value="" ${!w.lohko?"selected":""}>(ei lohkoa / sekaerä)</option>`:"")+sortedFields().map(f=>`<option value="${esc(f.id)}" ${f.id===w.lohko?"selected":""}>${esc(f.nimi)}</option>`).join("");
@@ -540,9 +554,13 @@ function workSheet(t,w,pre){
   `,()=>{
     const g=id=>$("#"+id);
     let alaTouched=!isNew, lohkoTouched=!isNew;
+    let maaraManual=(w.maara!==""&&w.maara!=null)&&!(num(w.karry_m3)>0), hlpManual=!isNew&&num(w.hlp)!=="";
+    if(g("w_maara")) g("w_maara").addEventListener("input",()=>{ maaraManual=g("w_maara").value.trim()!==""; });
+    if(g("w_hlp")) g("w_hlp").addEventListener("input",()=>{ hlpManual=true; });
+    if(t==="kuivaus") g("w_kasvi").addEventListener("input",()=>{ if(!hlpManual){ const v=hlpFor(g("w_kasvi").value); if(v!=="") g("w_hlp").value=dec(v); } });
     const read=()=>{ const o={tyyppi:t,lohko:g("w_lohko").value,pvm:g("w_pvm").value,huom:g("w_huom").value.trim()};
       ["kasvi","lajike","lannoite","npk","era"].forEach(k=>{ if(g("w_"+k)) o[k]=g("w_"+k).value.trim(); });
-      ["maara","ala","kosteus","loppukosteus","oljy"].forEach(k=>{ if(g("w_"+k)) o[k]=num(g("w_"+k).value); });
+      ["maara","ala","kosteus","loppukosteus","oljy","karry_m3","kuormat","taytto","hlp"].forEach(k=>{ if(g("w_"+k)) o[k]=num(g("w_"+k).value); });
       return o; };
     const calc=()=>{ const o=read(), c=g("w_calc"); let h="";
       if(t==="kylvo"&&o.maara!==""&&o.ala!=="") h=`Siementä yhteensä <b>${fmtNum(o.maara*o.ala)} kg</b>`;
@@ -551,7 +569,11 @@ function workSheet(t,w,pre){
         if(npk) h+=`${h?"<br>":""}Ravinteet: <b>N ${fmtNum(o.maara*npk[0]/100,1)}</b> · P ${fmtNum(o.maara*npk[1]/100,1)} · K ${fmtNum(o.maara*npk[2]/100,1)} kg/ha`; }
       if(t==="puinti"&&o.maara!==""){ h=`Sato <b>${fmtNum(o.maara/1000,2)} t</b>`; if(o.ala) h+=` · <b>${fmtNum(o.maara/o.ala)} kg/ha</b>`;
         if(o.kosteus!==""){ const k14=o.maara*(100-o.kosteus)/86; h+=`<br>Kuivattuna 14 %: ${fmtNum(k14/1000,2)} t${o.ala?` · ${fmtNum(k14/o.ala)} kg/ha`:""}`; } }
-      if(t==="kuivaus"){ const k=dryKg(o); if(k!==""){ h=`Kuivaa viljaa <b>${fmtNum(k/1000,2)} t</b> · vettä haihtui ${fmtNum((o.maara-k)/1000,2)} t`;
+      if(t==="kuivaus"){ const est=loadKg(o);
+        if(est!==""){ if(!maaraManual){ g("w_maara").value=String(Math.round(est)); o.maara=Math.round(est); }
+          const n=num(o.kuormat)===""?1:num(o.kuormat);
+          h=`🚜 Kuormien arvio: <b>${fmtNum(est)} kg</b> märkää (${fmtNum(n)} × ${fmtNum(o.karry_m3,1)} m³${num(o.taytto)!==""&&o.taytto!=100?` × ${fmtNum(o.taytto)} %`:""}, ${fmtNum(o.hlp,1)} kg/hl${o.kosteus!==""?`, kosteus ${fmtNum(o.kosteus,1)} %`:""})${maaraManual?" – märkä kg on syötetty käsin":""}`; }
+        const k=dryKg(o); if(k!==""){ h+=(h?"<br>":"")+`Kuivaa viljaa <b>${fmtNum(k/1000,2)} t</b> · vettä haihtui ${fmtNum((o.maara-k)/1000,2)} t`;
         if(o.oljy!==""&&o.maara-k>0) h+=`<br>Öljyä ${fmtNum(o.oljy/((o.maara-k)/1000),1)} l / t haihtunutta vettä · ${fmtNum(o.oljy/(k/1000),1)} l / t kuivaa`; } }
       c.innerHTML=h; c.style.display=h?"":"none"; };
     document.querySelectorAll('#sheetBody input, #sheetBody select').forEach(el=>el.addEventListener("input",calc));
@@ -573,6 +595,7 @@ function workSheet(t,w,pre){
       if((t==="puinti"||t==="kuivaus")&&o.maara===""){toast("Anna määrä kiloina");return;}
       if(t==="kuivaus"&&(o.kosteus===""||o.loppukosteus==="")){toast("Anna alku- ja loppukosteus");return;}
       const id=w.id||uid();
+      if(t==="kuivaus"&&o.karry_m3!==""){ prefs.karryM3=o.karry_m3; savePrefs(); }
       await store.save("tyot",id,{...o,puinti:w.puinti||"",luotu:w.luotu||Date.now()});
       closeSheet(); toast(WT[t].n+" tallennettu");
       if(state.year!=="kaikki"&&!o.pvm.startsWith(state.year)){state.year=o.pvm.slice(0,4);render();}
