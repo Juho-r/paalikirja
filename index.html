@@ -151,7 +151,7 @@ textarea.export{width:100%;height:150px;font:12px ui-monospace,Menlo,monospace;b
 const TYPES = ["Pyöröpaali","Kanttipaali","Minikanttipaali"];
 const KINDS = ["Kuiva heinä","Säilörehu","Esikuivattu","Olki"];
 const CUTS  = ["1. sato","2. sato","3. sato","4. sato"];
-const VERSIO = "1.6";
+const VERSIO = "1.7";
 // Tyypilliset hehtolitrapainot (kg/hl, kuiva vilja ~14 %). Muokattavissa lomakkeella.
 const HLP={"Kaura":55,"Ohra":64,"Kevätvehnä":76,"Syysvehnä":76,"Ruis":72,"Ruisvehnä":70,"Seosvilja":60,"Rypsi":66,"Rapsi":66,"Herne":78,"Härkäpapu":78};
 const hlpFor=k=>{ k=String(k||"").trim().toLowerCase(); const e=Object.entries(HLP).find(([n])=>n.toLowerCase()===k)||Object.entries(HLP).find(([n])=>k&&(k.includes(n.toLowerCase())||n.toLowerCase().includes(k))); return e?e[1]:""; };
@@ -526,11 +526,12 @@ function workSheet(t,w,pre){
       ${inp("w_kosteus","Alkukosteus %",dec(w.kosteus),"esim. 22")}</div>
     <div class="sec">🚜 Kuormalaskuri</div>
     <div class="f">
+      ${inp("w_kuivuri_m3","Kuivurin tilavuus m³",dec(w.kuivuri_m3??prefs.kuivuriM3??""),"esim. 40")}
       ${inp("w_karry_m3","Kärryn tilavuus m³",dec(w.karry_m3??prefs.karryM3??""),"esim. 12")}
       ${inp("w_kuormat","Kuormia kpl",dec(w.kuormat??""),"1","numeric")}
       ${inp("w_taytto","Täyttöaste %",dec(w.taytto??""),"100","numeric")}
       ${inp("w_hlp","Hehtolitrapaino kg/hl",dec(w.hlp??hlpFor(w.kasvi)),"esim. 55")}</div>
-    <div class="s" style="margin:-4px 4px 8px">Laskee märän viljan painon kärryn koosta ja alkukosteudesta. Hehtolitrapaino on kuivan viljan tyypillinen arvo; vaihda se omaan mitattuun, jos tiedät sen.</div>
+    <div class="s" style="margin:-4px 4px 8px">Laskee, montako kuormaa kuivuriin mahtuu, ja märän viljan painon kärryn koosta ja alkukosteudesta. Hehtolitrapaino on kuivan viljan tyypillinen arvo; vaihda se omaan mitattuun, jos tiedät sen.</div>
     <div class="f">
       <label><span>Märkä vilja</span><input id="w_maara_in" inputmode="decimal" placeholder="${(w.yksikko||prefs.kuivausYks||"kg")==="m3"?"esim. 30":"esim. 12000"}" value="${esc(dec((w.yksikko||prefs.kuivausYks)==="m3"&&w.maara_m3!=null&&w.maara_m3!==""?w.maara_m3:(w.yksikko==="m3"?"":w.maara)))}">
         <select id="w_yks" style="flex:0 0 auto;width:auto;direction:ltr;font-weight:600;color:var(--green2);border:1.5px solid var(--green2);border-radius:8px;padding:4px 10px;margin-left:8px;text-align:center"><option value="kg">kg ▾</option><option value="m3" ${(w.yksikko||prefs.kuivausYks)==="m3"?"selected":""}>m³ ▾</option></select>
@@ -567,7 +568,7 @@ function workSheet(t,w,pre){
     if(t==="kuivaus") g("w_kasvi").addEventListener("input",()=>{ if(!hlpManual){ const v=hlpFor(g("w_kasvi").value); if(v!=="") g("w_hlp").value=dec(v); } });
     const read=()=>{ const o={tyyppi:t,lohko:g("w_lohko").value,pvm:g("w_pvm").value,huom:g("w_huom").value.trim()};
       ["kasvi","lajike","lannoite","npk","era"].forEach(k=>{ if(g("w_"+k)) o[k]=g("w_"+k).value.trim(); });
-      ["maara","ala","kosteus","loppukosteus","oljy","karry_m3","kuormat","taytto","hlp"].forEach(k=>{ if(g("w_"+k)) o[k]=num(g("w_"+k).value); });
+      ["maara","ala","kosteus","loppukosteus","oljy","karry_m3","kuormat","taytto","hlp","kuivuri_m3"].forEach(k=>{ if(g("w_"+k)) o[k]=num(g("w_"+k).value); });
       if(g("w_yks")){ o.yksikko=g("w_yks").value; o.maara_m3=o.yksikko==="m3"?num(g("w_maara_in").value):""; }
       return o; };
     const calc=()=>{ const o=read(), c=g("w_calc"); let h="";
@@ -586,6 +587,13 @@ function workSheet(t,w,pre){
           if(vin!==""&&kg==="") h=`⚠️ Anna hehtolitrapaino, niin kuutiot muutetaan kiloiksi.`;
           else if(vin!=="") h=`${fmtNum(vin,1)} m³ ≈ <b>${fmtNum(kg)} kg</b> märkää (${fmtNum(o.hlp,1)} kg/hl${o.kosteus!==""?`, kosteus ${fmtNum(o.kosteus,1)} %`:""})`; }
         else { g("w_maara").value=vin===""?"":String(vin); o.maara=vin; }
+        const kv=num(o.kuivuri_m3), km=num(o.karry_m3);
+        if(kv!==""&&kv>0&&km!==""&&km>0){ const perKuorma=km*tp0/100, mahtuu=kv/perKuorma, taydet=Math.floor(mahtuu+1e-9);
+          const kvKg=loadKg({karry_m3:kv,kuormat:1,taytto:100,hlp:o.hlp,kosteus:o.kosteus});
+          let kt=`🏭 Kuivuriin (${fmtNum(kv,1)} m³) mahtuu <b>${fmtNum(mahtuu,1)} kuormaa</b> = ${taydet} täyttä kärryä${kvKg!==""?` · ≈ ${fmtNum(kvKg/1000,1)} t märkää`:""}`;
+          if(num(o.kuormat)!==""){ const jaljella=kv-perKuorma*n0;
+            kt+= jaljella>=0?`<br>Tilaa vielä <b>${fmtNum(jaljella,1)} m³</b> = ${fmtNum(jaljella/perKuorma,1)} kuormaa`:`<br>⚠️ ${fmtNum(n0)} kuormaa ylittää kuivurin <b>${fmtNum(-jaljella,1)} m³</b>:llä`; }
+          h=kt+(h?"<br>"+h:""); }
         if(est!==""){
           const n=num(o.kuormat)===""?1:num(o.kuormat);
           h=(h?h+"<br>":"")+`🚜 Kuormien arvio: <b>${fmtNum(est)} kg</b> märkää (${fmtNum(n)} × ${fmtNum(o.karry_m3,1)} m³${num(o.taytto)!==""&&o.taytto!=100?` × ${fmtNum(o.taytto)} %`:""}, ${fmtNum(o.hlp,1)} kg/hl${o.kosteus!==""?`, kosteus ${fmtNum(o.kosteus,1)} %`:""})${maaraManual?" – märkä kg on syötetty käsin":""}`; }
@@ -612,7 +620,7 @@ function workSheet(t,w,pre){
       if(t==="kuivaus"&&o.maara===""){toast(o.yksikko==="m3"?"Anna kuutiot ja hehtolitrapaino":"Anna märän viljan määrä");return;}
       if(t==="kuivaus"&&(o.kosteus===""||o.loppukosteus==="")){toast("Anna alku- ja loppukosteus");return;}
       const id=w.id||uid();
-      if(t==="kuivaus"&&o.karry_m3!==""){ prefs.karryM3=o.karry_m3; savePrefs(); }
+      if(t==="kuivaus"){ if(o.karry_m3!=="") prefs.karryM3=o.karry_m3; if(o.kuivuri_m3!=="") prefs.kuivuriM3=o.kuivuri_m3; savePrefs(); }
       await store.save("tyot",id,{...o,puinti:w.puinti||"",luotu:w.luotu||Date.now()});
       closeSheet(); toast(WT[t].n+" tallennettu");
       if(state.year!=="kaikki"&&!o.pvm.startsWith(state.year)){state.year=o.pvm.slice(0,4);render();}
