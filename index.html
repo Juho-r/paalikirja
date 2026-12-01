@@ -11,8 +11,10 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <title>Paalikirja</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>if(!window.L){document.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"><script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>');}</script>
+<script>if(!window.L){document.write('<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>');}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.11.0/proj4.js"></script>
 <style>
 :root{
@@ -114,7 +116,7 @@ textarea.export{width:100%;height:150px;font:12px ui-monospace,Menlo,monospace;b
 <body>
 <header>
   <h1 id="title">Paalaukset</h1>
-  <div class="sub" id="status"></div>
+  <div class="sub" id="status"></div><div id="versio" style="position:absolute;top:calc(env(safe-area-inset-top) + 18px);right:16px;color:var(--muted);font-size:12px"></div>
   <div class="seg" id="tabs">
     <button data-tab="paalaukset" class="on">Paalit</button>
     <button data-tab="kartta">Kartta</button>
@@ -149,6 +151,7 @@ textarea.export{width:100%;height:150px;font:12px ui-monospace,Menlo,monospace;b
 const TYPES = ["Pyöröpaali","Kanttipaali","Minikanttipaali"];
 const KINDS = ["Kuiva heinä","Säilörehu","Esikuivattu","Olki"];
 const CUTS  = ["1. sato","2. sato","3. sato","4. sato"];
+const VERSIO = "1.3";
 const LPIS_URL = "https://inspire.ruokavirasto-awsa.com/geoserver/wms";
 const LPIS_LAYER = "inspire:LC.LandCoverSurfaces.LPIS.2025";
 const $ = s => document.querySelector(s);
@@ -224,8 +227,10 @@ function baseLayers(){
     kartta: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"})
   };
 }
+// Lohkorajat keltaisina ja peruslohkotunnus tekstinä (palvelin piirtää)
+const LPIS_SLD=`<StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld" xmlns:ogc="http://www.opengis.net/ogc"><NamedLayer><Name>${LPIS_LAYER}</Name><UserStyle><FeatureTypeStyle><Rule><PolygonSymbolizer><Stroke><CssParameter name="stroke">#ffd60a</CssParameter><CssParameter name="stroke-width">2</CssParameter></Stroke></PolygonSymbolizer></Rule><Rule><MaxScaleDenominator>20000</MaxScaleDenominator><TextSymbolizer><Label><ogc:PropertyName>PERUSLOHKOTUNNUS</ogc:PropertyName></Label><Font><CssParameter name="font-family">SansSerif</CssParameter><CssParameter name="font-size">13</CssParameter><CssParameter name="font-weight">bold</CssParameter></Font><Halo><Radius>2</Radius><Fill><CssParameter name="fill">#FFFFFF</CssParameter></Fill></Halo><Fill><CssParameter name="fill">#000000</CssParameter></Fill><VendorOption name="maxDisplacement">60</VendorOption><VendorOption name="partials">true</VendorOption></TextSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>`;
 function lpisLayer(){
-  return L.tileLayer.wms(LPIS_URL,{layers:LPIS_LAYER,format:"image/png",transparent:true,version:"1.1.1",minZoom:12,maxZoom:19,opacity:.9,attribution:"Peltolohkot © Ruokavirasto"});
+  return L.tileLayer.wms(LPIS_URL,{layers:LPIS_LAYER,styles:"",sld_body:LPIS_SLD,format:"image/png",transparent:true,version:"1.1.1",tileSize:512,zoomOffset:0,minZoom:12,maxZoom:19,opacity:.95,attribution:"Peltolohkot © Ruokavirasto"});
 }
 function makeMap(el,opts={}){
   const m=L.map(el,{zoomControl:false,attributionControl:true,tap:true}).setView(prefs.lastView?.c||[62.9,25.7],prefs.lastView?.z||6);
@@ -254,36 +259,52 @@ function ctlButtons(container,api,extra=""){
 /* Ruokaviraston peruslohko pisteestä */
 function toWGS(x,y){
   if(Math.abs(x)<=180&&Math.abs(y)<=90) return [y,x];
-  if(y>8e6){ const ll=L.CRS.EPSG3857.unproject(L.point(x,y)); return [ll.lat,ll.lng]; }
+  if(y>8e6){ return [(2*Math.atan(Math.exp(y/6378137))-Math.PI/2)*180/Math.PI, x/6378137*180/Math.PI]; }
   if(window.proj4){ const [lon,lat]=proj4("EPSG:3067","EPSG:4326",[x,y]); return [lat,lon]; }
   return null;
 }
+// Peltolohko pisteestä: avoin peltolohkoaineisto (Ruokavirasto / fiboa, PMTiles)
+const LOHKO_PMTILES="https://data.source.coop/fiboa/finland/finland.pmtiles";
+let _vt=null;
+async function vtLibs(){
+  if(!_vt){
+    const [pm,VT,PBF]=await Promise.all([
+      import("https://cdn.jsdelivr.net/npm/pmtiles@3.2.1/+esm"),
+      import("https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.3/+esm"),
+      import("https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm")]);
+    _vt={VT,PBF:PBF.default,src:new pm.PMTiles(LOHKO_PMTILES)};
+  }
+  return _vt;
+}
 async function lookupParcel(map,latlng){
-  const size=map.getSize(), b=map.getBounds();
-  const sw=L.CRS.EPSG3857.project(b.getSouthWest()), ne=L.CRS.EPSG3857.project(b.getNorthEast());
-  const pt=map.latLngToContainerPoint(latlng).round();
-  const q=new URLSearchParams({SERVICE:"WMS",VERSION:"1.1.1",REQUEST:"GetFeatureInfo",LAYERS:LPIS_LAYER,QUERY_LAYERS:LPIS_LAYER,STYLES:"",SRS:"EPSG:3857",
-    BBOX:[sw.x,sw.y,ne.x,ne.y].join(","),WIDTH:size.x,HEIGHT:size.y,X:pt.x,Y:pt.y,INFO_FORMAT:"application/json",FEATURE_COUNT:"1"});
-  const r=await fetch(LPIS_URL+"?"+q.toString()); if(!r.ok) throw new Error("http "+r.status);
-  const j=await r.json(); const f=(j.features||[])[0]; if(!f) return null;
-  const p=f.properties||{}; const g=f.geometry;
-  let ring=null;
-  if(g){ if(g.type==="Polygon") ring=g.coordinates[0]; else if(g.type==="MultiPolygon") ring=g.coordinates.map(c=>c[0]).sort((a,b)=>b.length-a.length)[0]; }
-  let pts=ring?ring.map(c=>toWGS(c[0],c[1])).filter(Boolean):[];
-  if(pts.length>2){const a=pts[0],z=pts[pts.length-1]; if(a[0]===z[0]&&a[1]===z[1]) pts.pop();}
+  const {VT,PBF,src}=await vtLibs();
+  const lat=latlng.lat, lon=latlng.lng, z=11, n=2**z;
+  const xt=(lon+180)/360*n, yt=(1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*n;
+  const x=Math.floor(xt), y=Math.floor(yt);
+  const r=await src.getZxy(z,x,y);
+  if(!r||!r.data) return null;
+  const layer=new VT.VectorTile(new PBF(new Uint8Array(r.data))).layers.fi;
+  if(!layer) return null;
+  const pt=[lat,lon]; let best=null;
+  for(let i=0;i<layer.length;i++){
+    const f=layer.feature(i); const g=f.toGeoJSON(x,y,z).geometry;
+    const polys=g.type==="Polygon"?[g.coordinates]:g.type==="MultiPolygon"?g.coordinates:[];
+    for(const poly of polys){
+      const ring=poly[0].map(c=>[c[1],c[0]]);
+      if(inPoly(pt,ring)){ const a=+f.properties.area||areaHa(ring); if(!best||a<best.a) best={a,ring,props:f.properties}; }
+    }
+  }
+  if(!best) return null;
+  let pts=best.ring; if(pts.length>2){const a=pts[0],z2=pts[pts.length-1]; if(a[0]===z2[0]&&a[1]===z2[1]) pts=pts.slice(0,-1);}
   pts=simplify(pts);
-  const key=re=>{const k=Object.keys(p).find(k=>re.test(k)); return k?p[k]:undefined;};
-  let tunnus=key(/peruslohko.?tunnus|lohko.?tunnus|^tunnus$|block.?id|localid|^id$/i) ?? "";
-  if(typeof tunnus==="object") tunnus=JSON.stringify(tunnus);
-  let ala=key(/pinta.?ala|^ala$|area/i); ala=ala!=null?+ala:NaN;
-  if(ala>1000) ala=ala/10000;
-  if(!(ala>0)&&pts.length>2) ala=areaHa(pts);
-  return {tunnus:String(tunnus||""),ala:ala>0?+ala.toFixed(2):"",alue:pts.length>2?toFlat(pts):null,keskus:pts.length>2?centroid(pts):[+latlng.lat.toFixed(6),+latlng.lng.toFixed(6)],props:p};
+  const p=best.props; const ala=+p.area>0?+(+p.area).toFixed(2):+areaHa(pts).toFixed(2);
+  return {tunnus:String(p.id||""),ala,alue:toFlat(pts),keskus:centroid(pts),kasvi:p.crop_name||""};
 }
 
 /* ---------- karttavalitsin ---------- */
 let picker=null;
 function openPicker({mode="point",modes=["point"],start=null,title="Valitse sijainti",autoGPS=false},onDone){
+  if(!window.L){ toast("Kartta ei latautunut – tarkista verkkoyhteys ja avaa sovellus uudelleen",4000); return; }
   const el=$("#picker"); el.classList.add("open"); $("#pkTitle").textContent=title;
   if(!picker){ picker=makeMap("pickMap"); }
   const api=picker, m=api.map; setTimeout(()=>m.invalidateSize(),50);
@@ -301,7 +322,7 @@ function openPicker({mode="point",modes=["point"],start=null,title="Valitse sija
     $("#pkModes").innerHTML=modes.map(x=>`<button data-m="${x}" class="${x===md?"on":""}">${labels[x]}</button>`).join("");
     $("#pkBtns").innerHTML= md==="draw"?`<button class="btn sec2 small" id="pkUndo">Kumoa piste</button>`:md==="point"?`<button class="btn sec2 small" id="pkGps">📍 Käytä GPS-sijaintia</button>`:"";
     if(md==="point") info("Siirrä karttaa niin, että neula osuu oikeaan kohtaan");
-    if(md==="parcel") info(m.getZoom()<13?"Zoomaa pellon kohdalle ja napauta lohkoa":"Napauta peltolohkoa kartalla");
+    if(md==="parcel") info(m.getZoom()<15?"Zoomaa pellon kohdalle – lohkotunnukset näkyvät kartalla – ja napauta lohkoa":"Napauta peltolohkoa kartalla");
     if(md==="draw") renderDraw();
     const u=$("#pkUndo"); if(u) u.onclick=()=>{drawPts.pop();renderDraw();};
     const g=$("#pkGps"); if(g) g.onclick=async()=>{const r=await api.locate(17); if(r) info(`GPS-tarkkuus ±${r.acc} m – voit vielä siirtää neulaa`);};
@@ -318,9 +339,14 @@ function openPicker({mode="point",modes=["point"],start=null,title="Valitse sija
         parcel=r;
         if(r.alue) parcelLayer=L.polygon(toPts(r.alue),{color:"#d9a441",weight:3,fillOpacity:.3}).addTo(m);
         else parcelLayer=L.circleMarker(e.latlng,{radius:8,color:"#d9a441"}).addTo(m);
-        info(`<b style="color:var(--text)">${r.tunnus?"Lohko "+esc(r.tunnus):"Lohko valittu"}</b>${r.ala?` · ${fmtNum(r.ala,2)} ha`:""}${r.alue?"":" (rajaa ei saatu)"}`);
+        info(`<b style="color:var(--text)">${r.tunnus?"Lohko "+esc(r.tunnus):"Lohko valittu"}</b>${r.ala?` · ${fmtNum(r.ala,2)} ha`:""}${r.kasvi?` · ${esc(r.kasvi)}`:""}<br>Paina <b>Valmis</b> tai napauta toista lohkoa`);
       }catch(err){
-        info("Ruokaviraston lohkotietoa ei saatu. Käytä <b>Piirrä raja</b> tai <b>Piste</b>.");
+        // Ruokavirasto ei anna tietoja verkkosivulle: merkitään kohta ja kysytään tunnus
+        if(parcelLayer){m.removeLayer(parcelLayer);parcelLayer=null;}
+        parcel={tunnus:"",ala:"",alue:null,keskus:[+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)],kysy:true};
+        parcelLayer=L.circleMarker(e.latlng,{radius:9,color:"#fff",weight:3,fillColor:"#c0392b",fillOpacity:1}).addTo(m);
+        info(`Kirjoita lohkotunnus, joka näkyy kartalla lohkon kohdalla:<br><input id="pkTunnus" inputmode="numeric" placeholder="esim. 5430121836" style="margin-top:6px;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:17px inherit;text-align:center">`);
+        const t=$("#pkTunnus"); if(t) setTimeout(()=>t.focus(),100);
       }
     }
   };
@@ -331,7 +357,9 @@ function openPicker({mode="point",modes=["point"],start=null,title="Valitse sija
     let res=null;
     if(cur==="point"){ const c=m.getCenter(); res={keskus:[+c.lat.toFixed(6),+c.lng.toFixed(6)]}; }
     if(cur==="draw"){ if(drawPts.length<3){toast("Merkitse vähintään 3 kulmaa");return;} res={alue:toFlat(drawPts),keskus:centroid(drawPts),ala:+areaHa(drawPts).toFixed(2)}; }
-    if(cur==="parcel"){ if(!parcel){toast("Napauta ensin lohkoa");return;} res=parcel; }
+    if(cur==="parcel"){ if(!parcel){toast("Napauta ensin lohkoa");return;}
+      if(parcel.kysy){ const t=($("#pkTunnus")?.value||"").replace(/\s/g,""); res={tunnus:t,keskus:parcel.keskus}; }
+      else res=parcel; }
     close(); onDone(res);
   };
   setMode(mode);
@@ -368,6 +396,7 @@ function render(){
 
 function renderMap(){
   const v=$("#view");
+  if(!window.L){ v.innerHTML=`<div class="card"><div class="empty">Kartta ei latautunut.<br>Tarkista verkkoyhteys ja avaa sovellus uudelleen.</div></div>`; return; }
   if(!mainMap){
     v.innerHTML=`<div class="toolbar">${yearSelect()}<span class="s">Paalit valitulta vuodelta</span></div><div style="position:relative"><div id="mainMap"></div><div class="mapctl" style="top:20px" id="mainCtl"></div></div>`;
     mainMap=makeMap("mainMap"); ctlButtons($("#mainCtl"),mainMap);
@@ -536,7 +565,7 @@ function newFieldFlow(){
 
 function fieldSheet(f,geo){
   const isNew=!(f&&f.id); f={...(f||{})};
-  if(geo){ if(geo.alue) f.alue=geo.alue; else delete f.alue; f.keskus=geo.keskus; if(geo.tunnus&&!f.tunnus) f.tunnus=geo.tunnus; if(geo.ala!==undefined&&geo.ala!==""&&(isNew||!f.ala||geo.alue)) f.ala=geo.ala; }
+  if(geo){ if(geo.alue) f.alue=geo.alue; else delete f.alue; f.keskus=geo.keskus; if(geo.tunnus) f.tunnus=geo.tunnus; if(geo.ala!==undefined&&geo.ala!==""&&(isNew||!f.ala||geo.alue)) f.ala=geo.ala; }
   const used=f.id?state.bales.filter(b=>b.lohko===f.id).length:0;
   openSheet(`
     <h2>${isNew?"Uusi peltolohko":"Muokkaa lohkoa"}<button class="link" data-act="close">Peruuta</button></h2>
@@ -711,6 +740,7 @@ function backupSheet(){
     <div class="card" style="padding:14px"><b>${Object.keys(d.lohkot||{}).length}</b> lohkoa · <b>${Object.keys(d.paalaukset||{}).length}</b> paalausta</div>
     <button class="btn" id="bkSave">Tallenna varmuuskopio</button>
     <label class="btn sec2" style="margin-top:10px">Palauta varmuuskopiosta<input type="file" id="bkLoad" accept=".json,application/json" style="display:none"></label>
+    <div class="s" style="text-align:center;margin-top:10px">Paalikirja versio ${VERSIO}</div>
     <div class="sec">Asetukset</div>
     <div class="f"><label><span style="width:auto;flex:1;color:var(--text)">Hae GPS automaattisesti uuteen paalaukseen</span><input type="checkbox" id="autoGps" ${prefs.autoGps!==false?"checked":""} style="flex:0;width:22px;height:22px"></label></div>`,()=>{
     $("#bkSave").onclick=()=>shareOrDownload(`paalikirja-${todayISO()}.json`,"application/json",JSON.stringify({app:"paalikirja",versio:1,...readDB()}));
@@ -738,6 +768,7 @@ document.addEventListener("click",e=>{
 });
 
 loadState(); render();
+$("#versio").textContent="v"+VERSIO;
 if(!window.L) setStatus("Kartat eivät latautuneet – tarkista verkkoyhteys.");
 })();
 </script>
