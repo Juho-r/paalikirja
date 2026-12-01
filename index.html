@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Paalikirja">
-<meta name="theme-color" content="#2f5d34">
+<meta name="theme-color" content="#8E2B1F">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@600;700&display=swap">
 <title>Paalikirja</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -111,6 +113,56 @@ textarea.export{width:100%;height:150px;font:12px ui-monospace,Menlo,monospace;b
 .cross{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-34px 0 0 -17px;z-index:700;pointer-events:none;display:none}
 .picker.mode-point .cross{display:block}
 .gpsdot{width:16px;height:16px;border-radius:8px;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 2px rgba(10,132,255,.4)}
+
+/* ===== v1.8 maatilan ulkoasu ===== */
+:root{
+  --bg:#EDF0E8;--card:#FFFFFF;--text:#2A211A;--muted:#6B6258;--line:#DCE0D5;
+  --green:#2E4A2C;--green2:#3F6B3B;--hay:#D8A93B;--hay-bg:#F6EBCB;--red:#8E2B1F;
+  --barn:#8E2B1F;--barn-dark:#741F16;--trim:#F7F4EE;--radius:12px;
+  --slab:"Zilla Slab",Rockwell,"Roboto Slab",Georgia,serif;
+  --c-kylvo:#4E8A3E;--c-lannoitus:#3E6E8E;--c-paalaus:#D8A93B;--c-puinti:#B07A1E;--c-kuivaus:#C2531B;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#17140F;--card:#231E18;--text:#EFE8DC;--muted:#A89D8F;--line:#3A3229;--green:#7DA874;--green2:#97C28C;--hay-bg:#3A2F17;--barn:#7A2419;--barn-dark:#5E1A12;--trim:#E9E2D6}
+}
+header{
+  color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 12px;
+  background:
+    linear-gradient(180deg,rgba(0,0,0,.10),rgba(0,0,0,0) 40%,rgba(0,0,0,.12)),
+    repeating-linear-gradient(90deg,var(--barn) 0 44px,var(--barn-dark) 44px 46px,var(--barn) 46px 47px);
+  box-shadow:inset 7px 0 0 var(--trim),inset -7px 0 0 var(--trim);
+  border-bottom:6px solid var(--trim);
+}
+header h1{font-family:var(--slab);font-weight:700;font-size:34px;letter-spacing:0;line-height:1.05;text-shadow:0 1px 0 rgba(0,0,0,.25)}
+header .sub{color:rgba(255,255,255,.85)}
+#versio{color:rgba(255,255,255,.75)!important;right:22px!important}
+.seg{background:rgba(0,0,0,.25);border-radius:10px;padding:3px;margin-top:12px}
+.seg button{color:#fff;font-weight:600;padding:8px 0}
+.seg button.on{background:var(--trim);color:var(--barn);box-shadow:none}
+@media (prefers-color-scheme:dark){ .seg button.on{color:#7A2419} }
+main{padding-top:10px}
+.sec{text-transform:none;letter-spacing:0;font-family:var(--slab);font-weight:700;font-size:17px;color:var(--green);margin:22px 2px 6px}
+.card{border:1px solid var(--line);border-radius:var(--radius)}
+.row.tap:active{background:var(--hay-bg)}
+.row[class*="w-"]{box-shadow:inset 5px 0 0 var(--wc,transparent)}
+.w-kylvo{--wc:var(--c-kylvo)} .w-lannoitus{--wc:var(--c-lannoitus)} .w-paalaus{--wc:var(--c-paalaus)} .w-puinti{--wc:var(--c-puinti)} .w-kuivaus{--wc:var(--c-kuivaus)}
+.stat{border:1px solid var(--line);border-radius:var(--radius)}
+.stat b{font-family:var(--slab);font-weight:700;font-size:30px;color:var(--green);line-height:1.1}
+.stat span{font-size:13px}
+.chips button{border-radius:8px;border-color:var(--line);font-weight:600}
+.chips button.on{background:var(--green);border-color:var(--green);color:#fff}
+@media (prefers-color-scheme:dark){ .chips button.on{color:#17140F} .btn{color:#17140F} }
+select.yr{border:1px solid var(--line);border-radius:8px}
+.fab{background:var(--hay);color:var(--text);border:3px solid var(--trim);box-shadow:0 4px 0 rgba(0,0,0,.18);font-weight:700}
+.fab:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.btn{border-radius:10px}
+.sheet h2{font-family:var(--slab);font-weight:700;font-size:22px}
+.sheet{background:var(--bg)}
+.sheet .grab{background:var(--muted);opacity:.4}
+.counter button{border-radius:14px}
+.empty{font-size:15px}
+.toast{background:rgba(42,33,26,.94)}
+:focus-visible{outline:3px solid var(--hay);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -151,7 +203,7 @@ textarea.export{width:100%;height:150px;font:12px ui-monospace,Menlo,monospace;b
 const TYPES = ["Pyöröpaali","Kanttipaali","Minikanttipaali"];
 const KINDS = ["Kuiva heinä","Säilörehu","Esikuivattu","Olki"];
 const CUTS  = ["1. sato","2. sato","3. sato","4. sato"];
-const VERSIO = "1.7";
+const VERSIO = "1.8";
 // Tyypilliset hehtolitrapainot (kg/hl, kuiva vilja ~14 %). Muokattavissa lomakkeella.
 const HLP={"Kaura":55,"Ohra":64,"Kevätvehnä":76,"Syysvehnä":76,"Ruis":72,"Ruisvehnä":70,"Seosvilja":60,"Rypsi":66,"Rapsi":66,"Herne":78,"Härkäpapu":78};
 const hlpFor=k=>{ k=String(k||"").trim().toLowerCase(); const e=Object.entries(HLP).find(([n])=>n.toLowerCase()===k)||Object.entries(HLP).find(([n])=>k&&(k.includes(n.toLowerCase())||n.toLowerCase().includes(k))); return e?e[1]:""; };
@@ -456,7 +508,7 @@ function workInfo(w){
 function workRow(w,inField){
   const t=w._t||w.tyyppi, i=workInfo(w);
   const otsikko=inField?`<span class="s" style="font-weight:400">${esc(fmtDate(w.pvm))}</span> ${esc(WT[t].n)}${w.era?" · "+esc(w.era):""}`:`${esc(WT[t].n)} · ${esc(i.t)}`;
-  return `<div class="row tap" data-act="editWork" data-t="${t}" data-id="${esc(w.id)}">
+  return `<div class="row tap w-${t}" data-act="editWork" data-t="${t}" data-id="${esc(w.id)}">
     <div style="font-size:22px;width:30px;text-align:center">${WT[t].i}</div>
     <div class="grow"><div class="t">${otsikko}${w.sijainti?" 📍":""}</div>
     <div class="s">${esc(i.s)}</div>${w.huom?`<div class="s">${esc(w.huom)}</div>`:""}</div>
@@ -476,13 +528,13 @@ function viewWorks(){
   if(!all.length) return h+`<div class="card"><div class="empty">Ei kirjauksia ${state.year==="kaikki"?"":"vuodelta "+esc(state.year)}.<br>Lisää kirjaus +-napista.</div></div>`;
   const groups={}; all.forEach(x=>{(groups[x.pvm]=groups[x.pvm]||[]).push(x)});
   for(const [d,items] of Object.entries(groups)){
-    h+=`<div class="sec">${esc(fmtDate(d))}</div><div class="card">${items.map(workRow).join("")}</div>`;
+    h+=`<div class="sec">${esc(fmtDate(d))}</div><div class="card">${items.map(x=>workRow(x)).join("")}</div>`;
   }
   return h;
 }
 function newWorkChooser(){
   if(state.filter!=="kaikki") return openWork(state.filter);
-  openSheet(`<h2>Uusi kirjaus<button class="link" data-act="close">Peruuta</button></h2><div class="card">${Object.entries(WT).map(([k,v])=>`<div class="row tap" data-act="newWork" data-t="${k}"><div style="font-size:26px;width:36px;text-align:center">${v.i}</div><div class="grow"><div class="t">${v.n}</div><div class="s">${v.d}</div></div><div class="s">›</div></div>`).join("")}</div>`);
+  openSheet(`<h2>Uusi kirjaus<button class="link" data-act="close">Peruuta</button></h2><div class="card">${Object.entries(WT).map(([k,v])=>`<div class="row tap w-${k}" data-act="newWork" data-t="${k}"><div style="font-size:26px;width:36px;text-align:center">${v.i}</div><div class="grow"><div class="t">${v.n}</div><div class="s">${v.d}</div></div><div class="s">›</div></div>`).join("")}</div>`);
 }
 function openWork(t,w,pre){ if(t==="paalaus") baleSheet(w); else workSheet(t,w,pre); }
 
