@@ -1,5 +1,5 @@
 // Paalikirja service worker – sovellus toimii myös ilman verkkoa
-const VERSION = "2.5";
+const VERSION = "2.6";
 const APP = "paalikirja-app-" + VERSION;
 const LIB = "paalikirja-lib-v1";
 const TILES = "paalikirja-tiles-v1";
