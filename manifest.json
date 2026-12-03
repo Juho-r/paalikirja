@@ -1,0 +1,113 @@
+{
+  "name": "Paalikirja – maatilan työkirja",
+  "short_name": "Paalikirja",
+  "description": "Kylvöt, lannoitukset, ruiskutukset, puinnit, kuivaus, paalit ja lohkomuistiinpanot puhelimessa. Toimii myös ilman verkkoa.",
+  "lang": "fi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EDF0E8",
+  "theme_color": "#8E2B1F",
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "./",
+  "shortcuts": [
+    {
+      "name": "Uusi kylvö",
+      "short_name": "Uusi kylvö",
+      "url": "./?uusi=kylvo",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Uusi lannoitus",
+      "short_name": "Uusi lannoitus",
+      "url": "./?uusi=lannoitus",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Uusi puinti",
+      "short_name": "Uusi puinti",
+      "url": "./?uusi=puinti",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Uusi kuivaus",
+      "short_name": "Uusi kuivaus",
+      "url": "./?uusi=kuivaus",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/1-koti.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Koti: pikanapit ja kauden tilanne"
+    },
+    {
+      "src": "screenshots/2-tyot.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Työkirja lohkoittain"
+    },
+    {
+      "src": "screenshots/3-kuivaus.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Kuivauksen kuormalaskuri"
+    },
+    {
+      "src": "screenshots/4-raportit.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Raportit ja viljavarasto"
+    }
+  ]
+}
