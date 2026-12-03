@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <link rel="preload" href="fonts/ZillaSlab-Bold.woff" as="font" type="font/woff" crossorigin>
-<title>Paalikirja – maatilan työkirja</title>
+<title>Paalikirja 2.3 – testausnäkymä</title>
 <link rel="manifest" href="manifest.json">
 <meta name="description" content="Maatilan työkirja puhelimeen: kylvöt, lannoitukset, kasvinsuojelu, puinnit, kuivaus, paalit ja lohkomuistiinpanot. Toimii myös ilman verkkoa.">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
@@ -185,7 +185,9 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}
 .tile .e{font-size:26px;line-height:1}
 .tile:active{background:var(--hay-bg)}
 .w-suojaus{--wc:var(--c-suojaus)} .w-myynti{--wc:var(--c-myynti)}
-:root{--c-suojaus:#7A5BA6;--c-myynti:#2F7A6B}
+:root{--c-suojaus:#7A5BA6;--c-myynti:#2F7A6B;--c-muokkaus:#6B4E32;--c-havainto:#A23B3B}
+.w-muokkaus{--wc:var(--c-muokkaus)} .w-havainto{--wc:var(--c-havainto)}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.pick button{border:1.5px solid var(--line);background:var(--card);border-radius:18px;padding:6px 12px;font:inherit;font-size:14px;color:var(--text);cursor:pointer}.pick button.on{border-color:var(--green2);background:var(--green2);color:#fff}
 .status td,.status th{padding:9px 6px;text-align:center;font-size:13px;border-top:1px solid var(--line)}
 .status{width:100%;border-collapse:collapse}
 .status th{font-weight:600;color:var(--muted);border-top:0}
@@ -203,6 +205,8 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}
 .welcome ol{margin:10px 0 0;padding-left:22px;line-height:1.5}
 .welcome li{margin-bottom:12px}
 .welcome input{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:17px inherit;font-family:inherit}
+.caret{font-style:normal;color:var(--muted);margin-left:4px;flex:0 0 auto}
+.f select[data-combo]{color:var(--text)}
 #print{display:none}
 @media print{
   body>*:not(#print){display:none!important}
@@ -261,7 +265,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}
 const TYPES = ["Pyöröpaali","Kanttipaali","Minikanttipaali"];
 const KINDS = ["Kuiva heinä","Säilörehu","Esikuivattu","Olki"];
 const CUTS  = ["1. sato","2. sato","3. sato","4. sato"];
-const VERSIO = "2.2";
+const VERSIO = "2.4";
 // Maanmittauslaitoksen avoimen rajapinnan API-avain (maksuton: https://www.maanmittauslaitos.fi/en/node/13473).
 // Kaupalliseen julkaisuun avain kirjoitetaan tähän. Käyttäjä voi myös syöttää oman avaimensa Asetuksissa.
 const MML_AVAIN = "";
@@ -271,11 +275,37 @@ const hlpFor=k=>{ k=String(k||"").trim().toLowerCase(); const e=Object.entries(H
 // Kuorman märkäpaino: tilavuus × hl-paino, korjattuna alkukosteudella (kuivan viljan hl-paino × (100−alku)/(100−14))
 function loadKg(o){ const m3=num(o.karry_m3), n=num(o.kuormat)===""?1:num(o.kuormat), tp=num(o.taytto)===""?100:num(o.taytto), hl=num(o.hlp), a=num(o.kosteus);
   if(m3===""||hl===""||!(m3>0)||!(hl>0)) return ""; const kerroin=a===""?1:(100-a)/86; return m3*n*(tp/100)*hl*10*kerroin; }
-const WT={kylvo:{n:"Kylvö",i:"🌱",d:"Kasvi, lajike ja siemenmäärä"},lannoitus:{n:"Lannoitus",i:"🧪",d:"Lannoite, kg/ha ja ravinteet"},suojaus:{n:"Ruiskutus",i:"🛡️",d:"Kasvinsuojelu: valmiste, määrä ja kohde"},paalaus:{n:"Paalaus",i:"🟡",d:"Paalit, laatu ja varasto"},puinti:{n:"Puinti",i:"🌾",d:"Sato ja kosteus"},kuivaus:{n:"Kuivaus",i:"🔥",d:"Kuivauserä, kosteudet ja polttoaine"},myynti:{n:"Myynti",i:"💶",d:"Myyty vilja, hinta ja ostaja"}};
+const WT={muokkaus:{n:"Muokkaus",i:"🚜",d:"Kyntö, äestys ym. – päivä ja tapa"},kylvo:{n:"Kylvö",i:"🌱",d:"Kasvi, lajike ja siemenmäärä"},lannoitus:{n:"Lannoitus",i:"🧪",d:"Lannoite, kg/ha ja ravinteet"},suojaus:{n:"Ruiskutus",i:"🛡️",d:"Kasvinsuojelu: valmiste, määrä ja kohde"},paalaus:{n:"Paalaus",i:"🟡",d:"Paalit, laatu ja varasto"},puinti:{n:"Puinti",i:"🌾",d:"Sato ja kosteus"},kuivaus:{n:"Kuivaus",i:"🔥",d:"Kuivauserä, kosteudet ja polttoaine"},myynti:{n:"Myynti",i:"💶",d:"Myyty vilja, hinta ja ostaja"},havainto:{n:"Havainto",i:"📌",d:"Hukkakaura, kasvuston tuho, kivet – paikka kartalle"}};
+const MUOKKAUS=["Kyntö","Kultivointi","Lautasmuokkaus","Äestys","Jyräys","Suorakylvö (ei muokkausta)","Kivien keruu"];
+const HAVAINNOT=["Hukkakaura","Kasvuston tuhoutuminen","Kasvitauti","Tuholainen","Rikkakasvipesäke","Märkä kohta","Kivi","Muu"];
+const MAALAJIT=["Hiekka","Karkea hieta","Hieno hieta","Hiesu","Hietasavi","Hiesusavi","Aitosavi","Moreeni","Multa","Turve"];
+const PLUOKAT=["Huono","Huononlainen","Välttävä","Tyydyttävä","Hyvä","Korkea","Arveluttavan korkea"];
+const MONI=t=>["muokkaus","kylvo","lannoitus","suojaus"].includes(t);
 const KOHTEET=["Rikkakasvit","Kasvitaudit","Tuholaiset","Kasvunsääde","Peittaus"];
 const NOLOHKO=t=>t==="myynti";
 const CROPS=["Kaura","Ohra","Kevätvehnä","Syysvehnä","Ruis","Ruisvehnä","Seosvilja","Rypsi","Rapsi","Herne","Härkäpapu","Nurmi","Nurmi + suojavilja"];
 const FERTS=["Y-lannos","NPK-lannos","NP-lannos","Typpilannos","Lietelanta","Kuivalanta","Kalkki"];
+// Alasvetovalikkojen valmiit listat. Omat aiemmin käytetyt arvot näkyvät listan alussa ("Omat").
+// Lannoitteiden N-P-K % on laskettu Yaran lannoitusohjelmista ja pyöristetty – tarkista säkin kyljestä.
+const LANNOITTEET=[{n:"YaraMila Y 1",npk:"27-1-4"},{n:"YaraMila Y 2",npk:"27-3-3"},{n:"YaraMila Y 3",npk:"23-3-8"},{n:"YaraMila Y 4",npk:"20-2-12"},{n:"YaraMila NK 1",npk:"25-0-7"},{n:"YaraMila NK 2",npk:"22-0-12"},{n:"YaraBela Suomensalpietari",npk:"27-0-1"}];
+const LAJIKKEET={"Kaura":["Ringsaker","Niklas","Meeri","Akseli","Steinar"],"Ohra":["Harbinger","RGT Planet","Annabell","Brage","Vertti"],"Kevätvehnä":["Wappu","Helmi","Mistral","Anniina"],"Ruis":["Reetta","KWS Serafino"]};
+// Tyypillinen siemenmäärä kg/ha – näytetään vain vihjeenä kentässä
+const SIEMEN={"Kaura":200,"Ohra":190,"Kevätvehnä":230,"Syysvehnä":200,"Ruis":150,"Seosvilja":200,"Rypsi":8,"Rapsi":6,"Herne":250,"Härkäpapu":250,"Nurmi":25};
+const VALMISTEET={"Rikkakasvit":["Ariane S","Mustang Forte","Sekator OD","Express 50 SX","Tooler","Roundup (glyfosaatti)"],"Kasvitaudit":["Comet Pro","Propulse","Elatus Era"],"Tuholaiset":["Mavrik 2F","Decis Mega"],"Kasvunsääde":["Moddus Start","Medax Max","Cycocel 750"]};
+const MUU="__muu";
+function combo(key,label,groups,val,ph){
+  val=val??""; const seen=new Set(), low=x=>String(x).trim().toLowerCase();
+  const gs=groups.map(([n,a])=>[n,(a||[]).filter(x=>{ if(!x) return false; const l=low(x); if(seen.has(l)) return false; seen.add(l); return true; })]).filter(x=>x[1].length);
+  const has=val!==""&&seen.has(low(val)), muu=val!==""&&!has;
+  return `<label><span>${esc(label)}</span><select id="w_${key}_sel" data-combo="${key}"><option value="">${esc(ph||"Valitse")}</option>${gs.map(([n,a])=>`<optgroup label="${esc(n)}">${a.map(x=>`<option value="${esc(x)}" ${has&&low(x)===low(val)?"selected":""}>${esc(x)}</option>`).join("")}</optgroup>`).join("")}<option value="${MUU}" ${muu?"selected":""}>✏️ Muu – kirjoita itse</option></select><i class="caret">▾</i></label><label id="w_${key}_row" ${muu?"":'style="display:none"'}><span>Muu ${esc(label.toLowerCase())}</span><input id="w_${key}" placeholder="kirjoita" value="${esc(val)}"></label>`;
+}
+function bindCombos(){ document.querySelectorAll("#sheetBody select[data-combo]").forEach(s=>{ if(s.dataset.bound) return; s.dataset.bound="1";
+  s.addEventListener("change",()=>{ const k=s.dataset.combo, i=$("#w_"+k), r=$("#w_"+k+"_row");
+    if(s.value===MUU){ r.style.display=""; i.value=""; setTimeout(()=>i.focus(),50); } else { r.style.display="none"; i.value=s.value; }
+    i.dispatchEvent(new Event("input",{bubbles:true})); }); }); }
+function setCombo(k,v){ const s=$("#w_"+k+"_sel"), i=$("#w_"+k), r=$("#w_"+k+"_row"); if(!s||!i) return; v=v||""; i.value=v;
+  const o=[...s.options].find(o=>o.value&&o.value!==MUU&&o.value.toLowerCase()===v.toLowerCase());
+  if(o){ s.value=o.value; r.style.display="none"; } else if(v){ s.value=MUU; r.style.display=""; } else { s.value=""; r.style.display="none"; } }
 const num=v=>{ if(v===null||v===undefined) return ""; const x=parseFloat(String(v).replace(",",".").replace(/\s/g,"")); return isFinite(x)?x:""; };
 const dec=v=>v===""||v==null?"":String(v).replace(".",",");
 function parseNPK(s){ const m=String(s||"").match(/(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)/); return m?[m[1],m[2],m[3]].map(x=>+x.replace(",",".")):null; }
@@ -537,7 +567,7 @@ function renderMap(){
   const v=$("#view");
   if(!window.L){ v.innerHTML=`<div class="card"><div class="empty">Kartta ei latautunut.<br>Tarkista verkkoyhteys ja avaa sovellus uudelleen.</div></div>`; return; }
   if(!mainMap){
-    v.innerHTML=`<div class="toolbar">${yearSelect()}<span class="s">Paalit valitulta vuodelta</span></div><div style="position:relative"><div id="mainMap"></div><div class="mapctl" style="top:20px" id="mainCtl"></div></div>`;
+    v.innerHTML=`<div class="toolbar">${yearSelect()}<span class="s">Paalit ja havainnot valitulta vuodelta</span></div><div style="position:relative"><div id="mainMap"></div><div class="mapctl" style="top:20px" id="mainCtl"></div></div>`;
     mainMap=makeMap("mainMap"); ctlButtons($("#mainCtl"),mainMap);
     setTimeout(()=>{ if(mainMap) mainMap.map.invalidateSize(); },60);
   }
@@ -557,6 +587,10 @@ function renderMap(){
     const mk=L.marker(b.sijainti,{icon:L.divIcon({className:"",html:`<div style="background:#d9a441;color:#fff;font-weight:700;border:2px solid #fff;border-radius:14px;min-width:28px;height:28px;padding:0 6px;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.4)">${b.kpl}</div>`,iconSize:[28,28],iconAnchor:[14,14]})});
     mk.on("click",()=>baleSheet(b)); items.push(mk);
   });
+  worksInYear().filter(w=>w.tyyppi==="havainto"&&w.sijainti).forEach(w=>{
+    const mk=L.marker(w.sijainti,{icon:L.divIcon({className:"",html:`<div style="background:#A23B3B;border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);width:24px;height:24px;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>`,iconSize:[24,24],iconAnchor:[12,24]})});
+    mk.bindTooltip(esc(w.laji||"Havainto"),{direction:"top",offset:[0,-22]}); mk.on("click",()=>workSheet("havainto",w)); items.push(mk);
+  });
   mainLayer=L.featureGroup(items).addTo(m);
   if(items.length&&!renderMap._fitted){ try{ m.fitBounds(mainLayer.getBounds(),{padding:[40,40],maxZoom:16}); }catch(e){} renderMap._fitted=true; }
   else if(!items.length&&!renderMap._fitted){ renderMap._fitted=true; }
@@ -575,7 +609,9 @@ function workInfo(w){
   if(w.tyyppi==="puinti"){ const m=num(w.maara),a=num(w.ala); const kuivattu=state.works.some(x=>x.tyyppi==="kuivaus"&&x.puinti===w.id);
     return {t:lohko,s:[w.kasvi,num(w.kosteus)!==""?fmtNum(w.kosteus,1)+" %":"",m!==""&&a?fmtNum(m/a)+" kg/ha":"",kuivattu?"✔ kuivattu":""].filter(Boolean).join(" · "),v:m!==""?fmtNum(m/1000,2)+" t":""}; }
   if(w.tyyppi==="suojaus"){ const m=num(w.maara),a=num(w.ala), y=w.yks==="kg"?"kg":"l";
-    return {t:lohko,s:[w.valmiste,w.kohde,m!==""?fmtNum(m,2)+" "+y+"/ha":""].filter(Boolean).join(" · "),v:m!==""&&a!==""?fmtNum(m*a,1)+" "+y:""}; }
+    return {t:lohko,s:[w.valmiste,w.kasvi,w.kohde,w.syy?"syy: "+w.syy:"",m!==""?fmtNum(m,2)+" "+y+"/ha":"",num(w.varoaika)!==""?"varoaika "+fmtNum(w.varoaika)+" vrk":""].filter(Boolean).join(" · "),v:m!==""&&a!==""?fmtNum(m*a,1)+" "+y:""}; }
+  if(w.tyyppi==="muokkaus") return {t:lohko,s:[w.tapa,num(w.syvyys)!==""?fmtNum(w.syvyys)+" cm":""].filter(Boolean).join(" · "),v:num(w.ala)!==""?fmtNum(w.ala,2)+" ha":""};
+  if(w.tyyppi==="havainto") return {t:lohko,s:[w.laji,w.toimenpide?"toimenpide: "+w.toimenpide:""].filter(Boolean).join(" · "),v:""};
   if(w.tyyppi==="myynti"){ const m=num(w.maara),h=num(w.hinta);
     return {t:w.ostaja||"Myynti",s:[w.kasvi,h!==""?fmtNum(h)+" €/t":"",m!==""&&h!==""?fmtNum(m/1000*h)+" €":""].filter(Boolean).join(" · "),v:m!==""?fmtNum(m/1000,2)+" t":""}; }
   if(w.tyyppi==="kuivaus"){ const k=dryKg(w);
@@ -621,39 +657,43 @@ function workSheet(t,w,pre){
   const last=state.works.filter(x=>x.tyyppi===t).sort((a,b)=>(b.luotu||0)-(a.luotu||0))[0]||{};
   if(isNew){
     w={tyyppi:t,pvm:todayISO(),lohko:NOLOHKO(t)?"":t==="kuivaus"?(last.lohko||""):(last.lohko||sortedFields()[0].id),huom:""};
-    if(t==="suojaus") Object.assign(w,{valmiste:last.valmiste||"",kohde:last.kohde||"Rikkakasvit",maara:last.maara??"",yks:last.yks||"l",vesi:last.vesi??""});
+    if(t==="suojaus") Object.assign(w,{valmiste:last.valmiste||"",kohde:last.kohde||"Rikkakasvit",maara:last.maara??"",yks:last.yks||"l",vesi:last.vesi??"",kasvi:"",syy:"",varoaika:last.varoaika??""});
+    if(t==="muokkaus") Object.assign(w,{tapa:last.tapa||"",syvyys:last.syvyys??""});
+    if(t==="havainto") Object.assign(w,{laji:"",toimenpide:""});
     if(t==="myynti") Object.assign(w,{kasvi:last.kasvi||"",maara:"",hinta:last.hinta??"",ostaja:last.ostaja||"",kosteus:""});
     if(t==="kylvo") Object.assign(w,{kasvi:last.kasvi||"",lajike:last.lajike||"",maara:last.maara??""});
     if(t==="lannoitus") Object.assign(w,{lannoite:last.lannoite||"",npk:last.npk||"",maara:last.maara??""});
     if(t==="puinti") Object.assign(w,{kasvi:"",kosteus:"",maara:""});
     if(t==="kuivaus") Object.assign(w,{kasvi:"",era:last.era||"",kosteus:"",loppukosteus:last.loppukosteus??14,maara:"",oljy:""});
     Object.assign(w,pre||{});
-    if(w.ala===undefined&&t!=="kuivaus"&&!NOLOHKO(t)) w.ala=fieldById(w.lohko)?.ala??"";
+    if(w.ala===undefined&&t!=="kuivaus"&&t!=="havainto"&&!NOLOHKO(t)) w.ala=fieldById(w.lohko)?.ala??"";
   }
   const lastCrop=lid=>{ const k=state.works.filter(x=>x.tyyppi==="kylvo"&&x.lohko===lid&&(x.pvm||"").slice(0,4)===(w.pvm||todayISO()).slice(0,4)).sort((a,b)=>(b.pvm||"").localeCompare(a.pvm||""))[0]; return k?k.kasvi:""; };
-  if(isNew&&t==="puinti"&&!w.kasvi) w.kasvi=lastCrop(w.lohko);
+  if(isNew&&(t==="puinti"||t==="suojaus")&&!w.kasvi) w.kasvi=lastCrop(w.lohko);
   const prev=k=>[...new Set(state.works.map(x=>x[k]).filter(Boolean))];
   const dl=(id,arr)=>`<datalist id="${id}">${[...new Set(arr)].map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`;
   const inp=(id,label,val,ph="",mode="decimal",extra="")=>`<label><span>${label}</span><input id="${id}" inputmode="${mode}" placeholder="${esc(ph)}" value="${esc(val)}" ${extra}></label>`;
+  const cropC=lab=>combo("kasvi",lab,[["Omat",prev("kasvi")],["Kasvit",CROPS]],w.kasvi,"Valitse kasvi");
+  const lajC=(k,v)=>combo("lajike","Lajike",[["Omat",state.works.filter(x=>x.tyyppi==="kylvo"&&(!k||String(x.kasvi||"").toLowerCase()===String(k).toLowerCase())).map(x=>x.lajike)],["Lajikkeita",LAJIKKEET[k]||[]]],v,"valinnainen");
   let fields="";
   if(t==="kylvo") fields=`<div class="f">
-      <label><span>Kasvi</span><input id="w_kasvi" list="dl_kasvi" placeholder="esim. Kaura" value="${esc(w.kasvi)}">${dl("dl_kasvi",[...CROPS,...prev("kasvi")])}</label>
-      <label><span>Lajike</span><input id="w_lajike" list="dl_laj" placeholder="valinnainen" value="${esc(w.lajike)}">${dl("dl_laj",prev("lajike"))}</label>
-      ${inp("w_maara","Siemenmäärä kg/ha",dec(w.maara),"esim. 200")}
+      ${cropC("Kasvi")}
+      ${lajC(w.kasvi,w.lajike)}
+      ${inp("w_maara","Siemenmäärä kg/ha",dec(w.maara),SIEMEN[w.kasvi]?"tyypillisesti "+SIEMEN[w.kasvi]:"esim. 200")}
       ${inp("w_ala","Kylvetty ala ha",dec(w.ala),"0,00")}</div>`;
   if(t==="lannoitus") fields=`<div class="f">
-      <label><span>Lannoite</span><input id="w_lannoite" list="dl_lan" placeholder="esim. Y-lannos" value="${esc(w.lannoite)}">${dl("dl_lan",[...FERTS,...prev("lannoite")])}</label>
+      ${combo("lannoite","Lannoite",[["Omat",prev("lannoite")],["Yara",LANNOITTEET.map(x=>x.n)],["Yleiset",FERTS]],w.lannoite,"Valitse lannoite")}
       ${inp("w_npk","N-P-K %",w.npk,"esim. 27-3-5","text")}
       ${inp("w_maara","Määrä kg/ha",dec(w.maara),"esim. 450")}
       ${inp("w_ala","Lannoitettu ala ha",dec(w.ala),"0,00")}</div>`;
   if(t==="puinti") fields=`<div class="f">
-      <label><span>Kasvi</span><input id="w_kasvi" list="dl_kasvi" placeholder="esim. Kaura" value="${esc(w.kasvi)}">${dl("dl_kasvi",[...CROPS,...prev("kasvi")])}</label>
+      ${cropC("Kasvi")}
       ${inp("w_maara","Sato kg (puintikosteana)",dec(w.maara),"esim. 18500")}
       ${inp("w_kosteus","Kosteus %",dec(w.kosteus),"esim. 21")}
       ${inp("w_ala","Puitu ala ha",dec(w.ala),"0,00")}</div>`;
   if(t==="kuivaus") fields=`<div class="f">
       <label><span>Erä / kuivuri</span><input id="w_era" list="dl_era" placeholder="esim. Erä 3" value="${esc(w.era)}">${dl("dl_era",prev("era"))}</label>
-      <label><span>Kasvi</span><input id="w_kasvi" list="dl_kasvi" placeholder="esim. Kaura" value="${esc(w.kasvi)}">${dl("dl_kasvi",[...CROPS,...prev("kasvi")])}</label>
+      ${cropC("Kasvi")}
       ${inp("w_kosteus","Alkukosteus %",dec(w.kosteus),"esim. 22")}</div>
     <div class="sec">🚜 Kuormalaskuri</div>
     <div class="f">
@@ -669,15 +709,27 @@ function workSheet(t,w,pre){
         <input type="hidden" id="w_maara" value="${esc(w.maara??"")}"></label>
       ${inp("w_loppukosteus","Loppukosteus %",dec(w.loppukosteus),"14")}
       ${inp("w_oljy","Polttoöljy l",dec(w.oljy),"valinnainen")}</div>`;
+  if(t==="muokkaus") fields=`<div class="f">
+      ${combo("tapa","Tapa",[["Omat",prev("tapa")],["Muokkaustavat",MUOKKAUS]],w.tapa,"Valitse tapa")}
+      ${inp("w_syvyys","Syvyys cm",dec(w.syvyys),"valinnainen","numeric")}
+      ${inp("w_ala","Muokattu ala ha",dec(w.ala),"0,00")}</div>`;
+  if(t==="havainto") fields=`<div class="f">
+      ${combo("laji","Havainto",[["Omat",prev("laji")],["Havainnot",HAVAINNOT]],w.laji,"Valitse havainto")}
+      <label><span>Toimenpide</span><input id="w_toimenpide" list="dl_toim" placeholder="esim. kitketty käsin" value="${esc(w.toimenpide)}">${dl("dl_toim",prev("toimenpide"))}</label></div>
+    <div class="card" style="padding:12px 14px"><div id="w_sijtxt"></div>
+      <div class="btns" style="margin-top:8px"><button type="button" class="btn sec2 small" id="w_sijgps">📍 Tallenna nykyinen paikka</button><button type="button" class="btn sec2 small" id="w_sijdel">Poista paikka</button></div></div>`;
   if(t==="suojaus") fields=`<div class="f">
-      <label><span>Valmiste</span><input id="w_valmiste" list="dl_valm" placeholder="esim. kauppanimi" value="${esc(w.valmiste)}">${dl("dl_valm",prev("valmiste"))}</label>
-      <label><span>Kohde</span><input id="w_kohde" list="dl_kohde" value="${esc(w.kohde)}">${dl("dl_kohde",[...KOHTEET,...prev("kohde")])}</label>
+      ${cropC("Viljelykasvi")}
+      ${combo("valmiste","Valmiste",[["Omat",prev("valmiste")],...Object.entries(VALMISTEET)],w.valmiste,"Valitse valmiste")}
+      ${combo("kohde","Kohde",[["Omat",prev("kohde")],["Kohteet",KOHTEET]],w.kohde,"Valitse kohde")}
+      <label><span>Syy / havaittu tarve</span><input id="w_syy" list="dl_syy" placeholder="esim. hukkakaura, rengaslaikku" value="${esc(w.syy)}">${dl("dl_syy",prev("syy"))}</label>
       <label><span>Määrä / ha</span><input id="w_maara" inputmode="decimal" placeholder="esim. 0,5" value="${esc(dec(w.maara))}">
         <select id="w_yks" style="flex:0 0 auto;width:auto;direction:ltr;font-weight:600;color:var(--green2);border:1.5px solid var(--green2);border-radius:8px;padding:4px 10px;margin-left:8px"><option value="l">l ▾</option><option value="kg" ${w.yks==="kg"?"selected":""}>kg ▾</option></select></label>
       ${inp("w_vesi","Vesimäärä l/ha",dec(w.vesi),"esim. 200")}
-      ${inp("w_ala","Ruiskutettu ala ha",dec(w.ala),"0,00")}</div>`;
+      ${inp("w_ala","Ruiskutettu ala ha",dec(w.ala),"0,00")}
+      ${inp("w_varoaika","Varoaika vrk",dec(w.varoaika),"pakkauksesta","numeric")}</div>`;
   if(t==="myynti") fields=`<div class="f">
-      <label><span>Kasvi</span><input id="w_kasvi" list="dl_kasvi" placeholder="esim. Kaura" value="${esc(w.kasvi)}">${dl("dl_kasvi",[...CROPS,...prev("kasvi")])}</label>
+      ${cropC("Kasvi")}
       ${inp("w_maara","Määrä kg",dec(w.maara),"esim. 25000")}
       ${inp("w_hinta","Hinta €/t",dec(w.hinta),"esim. 180")}
       <label><span>Ostaja</span><input id="w_ostaja" list="dl_ost" placeholder="valinnainen" value="${esc(w.ostaja)}">${dl("dl_ost",prev("ostaja"))}</label></div>`;
@@ -690,6 +742,7 @@ function workSheet(t,w,pre){
       <label><span>Päivämäärä</span><input id="w_pvm" type="date" value="${esc(w.pvm)}"></label>
     </div>
     ${t!=="kuivaus"&&!NOLOHKO(t)?`<button type="button" class="link" id="w_gps" style="font-size:14px">📍 Valitse lohko sijaintini mukaan</button>`:""}
+    ${isNew&&MONI(t)&&state.fields.length>1?`<button type="button" class="link" id="w_multi" style="font-size:14px;display:block">＋ Sama työ myös muille lohkoille</button><div class="pick" id="w_pick" style="display:none">${sortedFields().map(f=>`<button type="button" data-id="${esc(f.id)}">${esc(f.nimi)}</button>`).join("")}</div>`:""}
     ${fields}
     <div class="card" id="w_calc" style="padding:12px 14px;display:none"></div>
     <div class="f"><label><textarea id="w_huom" placeholder="Muistiinpanot">${esc(w.huom)}</textarea></label></div>
@@ -699,6 +752,14 @@ function workSheet(t,w,pre){
     <div class="confirm" id="w_conf"><button class="btn sec2" id="w_no">Peruuta</button><button class="btn" style="background:var(--red)" id="w_yes">Poista</button></div>`}
   `,()=>{
     const g=id=>$("#"+id);
+    bindCombos();
+    if(t==="lannoitus"){ let npkAuto=!w.npk; g("w_npk").addEventListener("input",e=>{ if(e.isTrusted) npkAuto=false; });
+      g("w_lannoite").addEventListener("input",()=>{ const p=LANNOITTEET.find(x=>x.n.toLowerCase()===g("w_lannoite").value.trim().toLowerCase());
+        if(p&&p.npk&&(npkAuto||!g("w_npk").value.trim())){ g("w_npk").value=p.npk; npkAuto=true; calc(); } }); }
+    if(t==="kylvo") g("w_kasvi").addEventListener("input",()=>{ const k=g("w_kasvi").value.trim(), s=SIEMEN[k]; g("w_maara").placeholder=s?"tyypillisesti "+s:"esim. 200";
+      const cur=g("w_lajike").value, tmp=document.createElement("div"); tmp.innerHTML=lajC(k,cur);
+      const oldSel=g("w_lajike_sel").closest("label"), oldRow=g("w_lajike_row"); oldSel.replaceWith(tmp.children[0]); oldRow.replaceWith(tmp.children[0]); bindCombos(); });
+    if(t==="suojaus") g("w_valmiste").addEventListener("input",()=>{ const v=g("w_valmiste").value.trim().toLowerCase(); const e=Object.entries(VALMISTEET).find(([,a])=>a.some(x=>x.toLowerCase()===v)); if(e) setCombo("kohde",e[0]); });
     let alaTouched=!isNew, lohkoTouched=!isNew;
     let maaraManual=((w.maara!==""&&w.maara!=null)||(w.maara_m3!==""&&w.maara_m3!=null))&&!(num(w.karry_m3)>0), hlpManual=!isNew&&num(w.hlp)!=="";
     if(g("w_maara_in")) g("w_maara_in").addEventListener("input",()=>{ maaraManual=g("w_maara_in").value.trim()!==""; });
@@ -711,8 +772,8 @@ function workSheet(t,w,pre){
     if(g("w_hlp")) g("w_hlp").addEventListener("input",()=>{ hlpManual=true; });
     if(t==="kuivaus") g("w_kasvi").addEventListener("input",()=>{ if(!hlpManual){ const v=hlpFor(g("w_kasvi").value); if(v!=="") g("w_hlp").value=dec(v); } });
     const read=()=>{ const o={tyyppi:t,lohko:g("w_lohko").value,pvm:g("w_pvm").value,huom:g("w_huom").value.trim()};
-      ["kasvi","lajike","lannoite","npk","era","valmiste","kohde","ostaja"].forEach(k=>{ if(g("w_"+k)) o[k]=g("w_"+k).value.trim(); });
-      ["maara","ala","kosteus","loppukosteus","oljy","karry_m3","kuormat","taytto","hlp","kuivuri_m3","vesi","hinta"].forEach(k=>{ if(g("w_"+k)) o[k]=num(g("w_"+k).value); });
+      ["kasvi","lajike","lannoite","npk","era","valmiste","kohde","ostaja","tapa","laji","toimenpide","syy"].forEach(k=>{ if(g("w_"+k)) o[k]=g("w_"+k).value.trim(); });
+      ["maara","ala","kosteus","loppukosteus","oljy","karry_m3","kuormat","taytto","hlp","kuivuri_m3","vesi","hinta","syvyys","varoaika"].forEach(k=>{ if(g("w_"+k)) o[k]=num(g("w_"+k).value); });
       if(t==="suojaus") o.yks=g("w_yks").value;
       if(t==="kuivaus"&&g("w_yks")){ o.yksikko=g("w_yks").value; o.maara_m3=o.yksikko==="m3"?num(g("w_maara_in").value):""; }
       return o; };
@@ -723,6 +784,7 @@ function workSheet(t,w,pre){
         if(npk) h+=`${h?"<br>":""}Ravinteet: <b>N ${fmtNum(o.maara*npk[0]/100,1)}</b> · P ${fmtNum(o.maara*npk[1]/100,1)} · K ${fmtNum(o.maara*npk[2]/100,1)} kg/ha`; }
       if(t==="puinti"&&o.maara!==""){ h=`Sato <b>${fmtNum(o.maara/1000,2)} t</b>`; if(o.ala) h+=` · <b>${fmtNum(o.maara/o.ala)} kg/ha</b>`;
         if(o.kosteus!==""){ const k14=o.maara*(100-o.kosteus)/86; h+=`<br>Kuivattuna 14 %: ${fmtNum(k14/1000,2)} t${o.ala?` · ${fmtNum(k14/o.ala)} kg/ha`:""}`; } }
+      if(t==="puinti"&&o.lohko&&o.pvm){ varoKesken(o.lohko,o.pvm).forEach(s=>{ h+=`${h?"<br>":""}⚠️ Varoaika kesken: ${esc(s.valmiste||"ruiskutus")} ${esc(fmtDate(s.pvm))}, päättyy <b>${esc(fmtDate(varoLoppu(s)))}</b>`; }); }
       if(t==="suojaus"&&o.maara!==""&&o.ala!==""){ h=`Valmistetta yhteensä <b>${fmtNum(o.maara*o.ala,1)} ${o.yks==="kg"?"kg":"l"}</b>`; if(o.vesi!=="") h+=` · vettä ${fmtNum(o.vesi*o.ala)} l`; }
       if(t==="myynti"&&o.maara!==""){ h=`Myyty <b>${fmtNum(o.maara/1000,2)} t</b>`; if(o.hinta!=="") h+=` · tulot <b>${fmtNum(o.maara/1000*o.hinta)} €</b>`;
         if(o.kasvi){ const st=stock()[o.kasvi.toLowerCase()]; if(st){ const old=isNew?0:num(w.maara)||0; h+=`<br>Varastoon jää ${fmtNum((st.saldo+old-o.maara)/1000,2)} t (${esc(o.kasvi)})`; } } }
@@ -752,12 +814,22 @@ function workSheet(t,w,pre){
     if(g("w_ala")) g("w_ala").addEventListener("input",()=>{alaTouched=true;});
     g("w_lohko").onchange=()=>{ lohkoTouched=true; const f=fieldById(g("w_lohko").value);
       if(g("w_ala")&&!alaTouched) g("w_ala").value=dec(f?.ala??"");
-      if(t==="puinti"&&isNew&&g("w_kasvi")&&!g("w_kasvi").value) g("w_kasvi").value=lastCrop(g("w_lohko").value);
+      if(t==="puinti"&&isNew&&g("w_kasvi")&&!g("w_kasvi").value) setCombo("kasvi",lastCrop(g("w_lohko").value));
       calc(); };
     const setLohko=id=>{ g("w_lohko").value=id; const saved=lohkoTouched; g("w_lohko").onchange(); lohkoTouched=saved; };
-    const gps=async(manual)=>{ try{ const r=await getGPS(); const f=fieldAt(r.c); if(f){ if(manual||!lohkoTouched){ setLohko(f.id); toast("Lohko: "+f.nimi,1600);} } else if(manual) toast("Et ole minkään lohkon kohdalla",2500); }catch(e){ if(manual) toast(e.message,3500); } };
+    const gps=async(manual)=>{ try{ const r=await getGPS(); if(t==="havainto"&&isNew&&!sij&&typeof showSij==="function"){ sij=r.c; showSij(); } const f=fieldAt(r.c); if(f){ if(manual||!lohkoTouched){ setLohko(f.id); toast("Lohko: "+f.nimi,1600);} } else if(manual) toast("Et ole minkään lohkon kohdalla",2500); }catch(e){ if(manual) toast(e.message,3500); } };
     if(g("w_gps")) g("w_gps").onclick=()=>{ lohkoTouched=false; gps(true); };
     if(isNew&&t!=="kuivaus"&&!NOLOHKO(t)&&prefs.autoGps!==false) gps(false);
+    const extra=new Set();
+    const syncPick=()=>{ document.querySelectorAll("#w_pick button").forEach(b=>{ const main=b.dataset.id===g("w_lohko").value; b.disabled=main; b.classList.toggle("on",main||extra.has(b.dataset.id)); });
+      if(g("w_multi")) g("w_multi").textContent=extra.size?`＋ Myös ${extra.size} muuta lohkoa (yht. ${extra.size+1})`:"＋ Sama työ myös muille lohkoille"; };
+    if(g("w_multi")){ g("w_multi").onclick=()=>{ const p=g("w_pick"); p.style.display=p.style.display==="none"?"":"none"; syncPick(); };
+      g("w_pick").onclick=e=>{ const b=e.target.closest("button"); if(!b||b.disabled) return; extra.has(b.dataset.id)?extra.delete(b.dataset.id):extra.add(b.dataset.id); syncPick(); };
+      g("w_lohko").addEventListener("change",()=>{ extra.delete(g("w_lohko").value); syncPick(); }); }
+    let sij=w.sijainti||null;
+    const showSij=()=>{ if(!g("w_sijtxt")) return; g("w_sijtxt").innerHTML=sij?`<b>📌 Paikka tallennettu</b><div class="s">${esc(fmtLoc(sij))} · näkyy kartalla</div>`:`<b>Ei paikkaa</b><div class="s">Tallenna paikka, niin löydät kohdan myöhemmin kartalta.</div>`; g("w_sijdel").style.display=sij?"":"none"; };
+    if(g("w_sijgps")){ g("w_sijgps").onclick=async()=>{ try{ toast("Haetaan GPS…",1200); const r=await getGPS(); sij=r.c; showSij(); const f=fieldAt(r.c); if(f&&!lohkoTouched) setLohko(f.id); }catch(e){ toast(e.message,3500); } };
+      g("w_sijdel").onclick=()=>{ sij=null; showSij(); }; showSij(); }
     calc();
     g("w_save").onclick=async()=>{
       calc(); const o=read();
@@ -765,14 +837,20 @@ function workSheet(t,w,pre){
       if(t==="kylvo"&&!o.kasvi){toast("Anna kasvi");return;}
       if(t==="lannoitus"&&!o.lannoite&&o.maara===""){toast("Anna lannoite tai määrä");return;}
       if(t==="suojaus"&&!o.valmiste){toast("Anna valmiste");return;}
+      if(t==="muokkaus"&&!o.tapa){toast("Anna muokkaustapa");return;}
+      if(t==="havainto"&&!o.laji){toast("Mitä havaitsit?");return;}
       if(t==="myynti"&&(!o.kasvi||o.maara==="")){toast("Anna kasvi ja määrä");return;}
       if(t==="puinti"&&o.maara===""){toast("Anna määrä kiloina");return;}
       if(t==="kuivaus"&&o.maara===""){toast(o.yksikko==="m3"?"Anna kuutiot ja hehtolitrapaino":"Anna märän viljan määrä");return;}
       if(t==="kuivaus"&&(o.kosteus===""||o.loppukosteus==="")){toast("Anna alku- ja loppukosteus");return;}
       const id=w.id||uid();
       if(t==="kuivaus"){ if(o.karry_m3!=="") prefs.karryM3=o.karry_m3; if(o.kuivuri_m3!=="") prefs.kuivuriM3=o.kuivuri_m3; savePrefs(); }
-      await store.save("tyot",id,{...o,puinti:w.puinti||"",luotu:w.luotu||Date.now()});
-      closeSheet(); toast(WT[t].n+" tallennettu");
+      const now=Date.now();
+      await store.save("tyot",id,{...o,puinti:w.puinti||"",luotu:w.luotu||now,...(sij?{sijainti:sij}:{})});
+      let i=1; for(const eid of extra){ if(eid===o.lohko) continue; const ef=fieldById(eid); if(!ef) continue;
+        const o2={...o,lohko:eid,ala:ef.ala??""}; if(t==="suojaus") o2.kasvi=lastCrop(eid)||o.kasvi;
+        await store.save("tyot",uid(),{...o2,puinti:"",luotu:now+i++}); }
+      closeSheet(); toast(i>1?`${WT[t].n} tallennettu ${i} lohkolle`:WT[t].n+" tallennettu");
       if(state.year!=="kaikki"&&!o.pvm.startsWith(state.year)){state.year=o.pvm.slice(0,4);render();}
     };
     if(dryFromHarvest) g("w_dry").onclick=()=>{ const o=read(); workSheet("kuivaus",null,{lohko:o.lohko,kasvi:o.kasvi,maara:o.maara,kosteus:o.kosteus,puinti:w.id,pvm:o.pvm}); };
@@ -791,8 +869,8 @@ function fieldHistory(id){
 /* ---------- esimerkkitila ---------- */
 function loadDemo(){
   const y=new Date().getFullYear(), d=(m,dd)=>`${y}-${String(m).padStart(2,"0")}-${String(dd).padStart(2,"0")}`;
-  const lohkot={dA:{id:"dA",nimi:"Kotipelto",tunnus:"5430650080",ala:5.03,keskus:[60.5022,24.7840]},dB:{id:"dB",nimi:"Rantapelto",tunnus:"5430365043",ala:2.73,keskus:[60.4846,24.7827]},
-    dC:{id:"dC",nimi:"Mäkipelto",tunnus:"5430147704",ala:4.19,keskus:[60.4706,24.7819]},dD:{id:"dD",nimi:"Pajuniitty",tunnus:"5430470935",ala:9.48,keskus:[60.4603,24.7822]}};
+  const lohkot={dA:{id:"dA",nimi:"Kotipelto",tunnus:"5430650080",ala:5.03,maalaji:"Hiesusavi",pluokka:"Tyydyttävä",nayte:`${y-2}-10-14`,keskus:[60.5022,24.7840]},dB:{id:"dB",nimi:"Rantapelto",tunnus:"5430365043",ala:2.73,keskus:[60.4846,24.7827]},
+    dC:{id:"dC",nimi:"Mäkipelto",tunnus:"5430147704",ala:4.19,maalaji:"Karkea hieta",pluokka:"Hyvä",nayte:`${y-6}-09-30`,keskus:[60.4706,24.7819]},dD:{id:"dD",nimi:"Pajuniitty",tunnus:"5430470935",ala:9.48,keskus:[60.4603,24.7822]}};
   Object.values(lohkot).forEach((l,i)=>{l.huom="";l.alue=null;l.luotu=i+1;});
   const W=(id,o)=>[id,{id,luotu:Date.parse(o.pvm),huom:"",...o}];
   const tyot=Object.fromEntries([
@@ -802,7 +880,10 @@ function loadDemo(){
     W("dn1",{tyyppi:"lannoitus",lohko:"dA",pvm:d(5,12),lannoite:"Y-lannos",npk:"27-3-5",maara:450,ala:5.03}),
     W("dn2",{tyyppi:"lannoitus",lohko:"dC",pvm:d(5,14),lannoite:"Y-lannos",npk:"27-3-5",maara:420,ala:4.19}),
     W("dn3",{tyyppi:"lannoitus",lohko:"dD",pvm:d(5,16),lannoite:"Y-lannos",npk:"27-3-5",maara:450,ala:9.48}),
-    W("ds1",{tyyppi:"suojaus",lohko:"dA",pvm:d(6,10),valmiste:"Rikkatorjunta",kohde:"Rikkakasvit",maara:0.5,yks:"l",vesi:200,ala:5.03}),
+    W("dt1",{tyyppi:"muokkaus",lohko:"dA",pvm:d(5,8),tapa:"Äestys",syvyys:8,ala:5.03}),
+    W("dt2",{tyyppi:"muokkaus",lohko:"dC",pvm:d(5,9),tapa:"Äestys",syvyys:8,ala:4.19}),
+    W("ds1",{tyyppi:"suojaus",lohko:"dA",pvm:d(6,10),kasvi:"Kaura",valmiste:"Rikkatorjunta",kohde:"Rikkakasvit",syy:"Jauhosavikka, peltoorvokki",maara:0.5,yks:"l",vesi:200,ala:5.03,varoaika:60}),
+    W("dh1",{tyyppi:"havainto",lohko:"dD",pvm:d(7,15),laji:"Hukkakaura",toimenpide:"Kitketty käsin, 12 kasvia",sijainti:[60.4612,24.7809]}),
     W("dp1",{tyyppi:"puinti",lohko:"dA",pvm:d(8,28),kasvi:"Kaura",maara:24000,kosteus:21,ala:5.03}),
     W("dp2",{tyyppi:"puinti",lohko:"dC",pvm:d(8,30),kasvi:"Ohra",maara:21500,kosteus:19,ala:4.19}),
     W("dp3",{tyyppi:"puinti",lohko:"dD",pvm:d(9,2),kasvi:"Kaura",maara:41000,kosteus:22,ala:9.48}),
@@ -823,6 +904,10 @@ function stock(){ // koko historian varasto kasveittain: kuivattu − myyty
   Object.values(r).forEach(x=>x.saldo=x.kuivattu-x.myyty);
   return r;
 }
+function varoLoppu(w){ const d=new Date((w.pvm||"")+"T12:00:00"); d.setDate(d.getDate()+(+w.varoaika||0)); return d.toISOString().slice(0,10); }
+function varoKesken(lohko,pvm){ // ruiskutukset, joiden varoaika on kesken annettuna päivänä
+  return state.works.filter(w=>w.tyyppi==="suojaus"&&w.lohko===lohko&&num(w.varoaika)>0&&(w.pvm||"")<=pvm&&varoLoppu(w)>pvm); }
+function naytteenIka(f){ if(!f.nayte) return null; return (Date.now()-Date.parse(f.nayte+"T12:00:00"))/(365.25*864e5); }
 function reminders(){
   const out=[], yw=worksInYear();
   const n=state.works.length+state.bales.length;
@@ -830,6 +915,12 @@ function reminders(){
   if(n>0&&(days===null||days>=30)) out.push({ic:"💾",t:"Varmuuskopioi tiedot",s:days===null?"Tiedot ovat vain tässä puhelimessa. Tallenna kopio iCloudiin tai Tiedostoihin.":`Edellinen varmuuskopio ${days} päivää sitten.`,btn:"Varmuuskopioi",act:"backupNow"});
   yw.filter(w=>w.tyyppi==="puinti"&&!/nurmi|heinä|olki/i.test(w.kasvi||"")&&!state.works.some(x=>x.tyyppi==="kuivaus"&&x.puinti===w.id)).slice(0,3)
     .forEach(w=>out.push({ic:"🔥",t:`${fieldName(w.lohko)}: kuivaus kirjaamatta`,s:`Puinti ${fmtDate(w.pvm)}${num(w.maara)!==""?" · "+fmtNum(w.maara/1000,1)+" t":""}`,btn:"Kirjaa",act:"dryFrom",id:w.id}));
+  const today=todayISO();
+  state.works.filter(w=>w.tyyppi==="suojaus"&&num(w.varoaika)>0&&varoLoppu(w)>today&&(w.pvm||"")<=today&&!state.works.some(x=>x.tyyppi==="puinti"&&x.lohko===w.lohko&&(x.pvm||"")>=w.pvm))
+    .slice(0,3).forEach(w=>out.push({ic:"⏳",t:`${fieldName(w.lohko)}: varoaika kesken`,s:`${w.valmiste||"Ruiskutus"} ${fmtDate(w.pvm)} · korjuu aikaisintaan ${fmtDate(varoLoppu(w))}`}));
+  const lannoitetut=state.fields.filter(f=>state.works.some(w=>w.tyyppi==="lannoitus"&&w.lohko===f.id));
+  const puuttuu=lannoitetut.filter(f=>!f.nayte).length, vanha=lannoitetut.filter(f=>naytteenIka(f)>5).length;
+  if(puuttuu||vanha) out.push({ic:"🧫",t:"Viljavuustutkimus",s:[puuttuu?`${puuttuu} lannoitetulta lohkolta puuttuu näytteen päivä`:"",vanha?`${vanha} lohkon näyte on yli 5 vuotta vanha`:""].filter(Boolean).join(" · ")+". Valvonnassa katsotaan näytteen analyysipäivää.",btn:"Lohkot",act:"goto",tab:"lohkot"});
   const ilmanAlaa=state.fields.filter(f=>!(+f.ala>0)).length;
   if(ilmanAlaa) out.push({ic:"📐",t:`${ilmanAlaa} lohkolta puuttuu pinta-ala`,s:"Pinta-ala tarvitaan kg/ha-laskuihin.",btn:"Lohkot",act:"goto",tab:"lohkot"});
   return out;
@@ -850,7 +941,7 @@ function viewHome(){
   let h=prefs.demo?`<div class="card remind" style="border-color:var(--hay);background:var(--hay-bg)"><div style="font-size:22px">🧪</div><div class="grow"><div class="t" style="font-weight:600">Esimerkkitila</div><div class="s">Kokeile vapaasti. Kun olet valmis, tyhjennä ja aloita omilla tiedoilla.</div></div><div class="act"><button class="btn mini" data-act="clearDemo">Tyhjennä</button></div></div>`:"";
   h+=`<div class="tiles">${Object.entries(WT).map(([k,v])=>`<button class="tile w-${k}" data-act="newWork" data-t="${k}"><span class="e">${v.i}</span>${v.n}</button>`).join("")}<button class="tile" style="--wc:var(--green)" data-act="newField"><span class="e">🗺️</span>Uusi lohko</button></div>`;
   const rem=reminders();
-  if(rem.length) h+=`<div class="sec">Muistutukset</div><div class="card">${rem.map(r=>`<div class="remind"><div style="font-size:22px">${r.ic}</div><div class="grow"><div class="t" style="font-weight:600">${esc(r.t)}</div><div class="s">${esc(r.s)}</div></div><div class="act"><button class="btn mini" data-act="${r.act}" ${r.id?`data-id="${esc(r.id)}"`:""} ${r.tab?`data-tab="${r.tab}"`:""}>${r.btn}</button></div></div>`).join("")}</div>`;
+  if(rem.length) h+=`<div class="sec">Muistutukset</div><div class="card">${rem.map(r=>`<div class="remind"><div style="font-size:22px">${r.ic}</div><div class="grow"><div class="t" style="font-weight:600">${esc(r.t)}</div><div class="s">${esc(r.s)}</div></div>${r.btn?`<div class="act"><button class="btn mini" data-act="${r.act}" ${r.id?`data-id="${esc(r.id)}"`:""} ${r.tab?`data-tab="${r.tab}"`:""}>${r.btn}</button></div>`:""}</div>`).join("")}</div>`;
   if(fs.length){
     const inY=(w,lid,ts)=>ts.includes(w.tyyppi)&&w.lohko===lid&&(w.pvm||"").startsWith(y);
     const mark=b=>b?`<span class="ok" aria-label="tehty">✓</span>`:`<span class="no" aria-label="ei">–</span>`;
@@ -879,7 +970,7 @@ function printReport(){
     const sato=l.filter(x=>x._t==="puinti").reduce((s,w)=>s+(num(w.maara)||0),0);
     const kasvit=[...new Set(l.filter(x=>x._t==="kylvo").map(x=>x.kasvi).filter(Boolean))].join(", ");
     h+=`<div class="lohko"><h2>${esc(f.nimi)}${f.tunnus?" – "+esc(f.tunnus):""}${f.ala?" – "+fmtNum(f.ala,2)+" ha":""}</h2>`+
-      `<div class="meta">${kasvit?"Kasvi: "+esc(kasvit)+". ":""}${N||P||K?`Lannoitus yhteensä N ${fmtNum(N)} · P ${fmtNum(P)} · K ${fmtNum(K)} kg/ha. `:""}${sato&&f.ala?`Sato ${fmtNum(sato/f.ala)} kg/ha (puintikosteana).`:""}</div>`+
+      `<div class="meta">${f.maalaji||f.pluokka||f.nayte?`Maalaji: ${esc(f.maalaji||"–")}, P-luokka: ${esc(f.pluokka||"–")}, viljavuusnäyte ${f.nayte?esc(fmtDate(f.nayte)):"–"}. `:""}${kasvit?"Kasvi: "+esc(kasvit)+". ":""}${N||P||K?`Lannoitus yhteensä N ${fmtNum(N)} · P ${fmtNum(P)} · K ${fmtNum(K)} kg/ha. `:""}${sato&&f.ala?`Sato ${fmtNum(sato/f.ala)} kg/ha (puintikosteana).`:""}</div>`+
       `<table><thead><tr><th>Pvm</th><th>Työ</th><th>Tiedot</th><th>Määrä</th><th>Muistiinpanot</th></tr></thead><tbody>${l.map(x=>{const i=workInfo(x);return `<tr><td>${esc(fmtDate(x.pvm))}</td><td>${esc(WT[x._t].n)}</td><td>${esc(i.s)}</td><td>${esc(i.v)}</td><td>${esc(x.huom||"")}</td></tr>`;}).join("")}</tbody></table></div>`;
   });
   const muut=allEntries().filter(x=>!x.lohko).sort((a,b)=>(a.pvm||"").localeCompare(b.pvm||""));
@@ -1096,6 +1187,15 @@ function fieldSheet(f,geo){
       <label><span>Nimi</span><input id="nimi" placeholder="esim. Kotipelto" value="${esc(f.nimi)}"></label>
       <label><span>Lohkotunnus</span><input id="tunnus" placeholder="valinnainen" value="${esc(f.tunnus)}"></label>
       <label><span>Pinta-ala (ha)</span><input id="ala" type="text" inputmode="decimal" placeholder="0,00" value="${f.ala!=null&&f.ala!==""?esc(String(f.ala).replace(".",",")):""}"></label>
+    </div>
+    <div class="sec">🧫 Viljavuus</div>
+    <div class="f">
+      <label><span>Maalaji</span><input id="maalaji" list="dl_maa" placeholder="esim. Hiesusavi" value="${esc(f.maalaji)}"><datalist id="dl_maa">${MAALAJIT.map(x=>`<option value="${x}">`).join("")}</datalist></label>
+      <label><span>Fosforiluokka</span><select id="pluokka"><option value="">–</option>${PLUOKAT.map(x=>`<option ${x===f.pluokka?"selected":""}>${x}</option>`).join("")}</select></label>
+      <label><span>Näytteen analyysipäivä</span><input id="nayte" type="date" value="${esc(f.nayte||"")}"></label>
+    </div>
+    ${f.nayte&&naytteenIka(f)>5?`<div class="warn" style="margin-top:-4px">Näyte on ${fmtNum(naytteenIka(f),1)} vuotta vanha. Ympäristösitoumuksessa enintään 5 v, ehdollisuudessa 10 v.</div>`:""}
+    <div class="f">
       <label><textarea id="fhuom" placeholder="Muistiinpanot">${esc(f.huom)}</textarea></label>
     </div>
     ${isNew?"":fieldHistory(f.id)}
@@ -1104,7 +1204,7 @@ function fieldSheet(f,geo){
     <div class="confirm" id="confF"><button class="btn sec2" id="noF">Peruuta</button><button class="btn" style="background:var(--red)" id="yesF">Poista</button></div>
     ${used?`<div class="warn">Lohkolla on ${used} kirjausta. Ne säilyvät, mutta näkyvät nimellä "(poistettu lohko)".</div>`:""}`}
   `,()=>{
-    const snapshot=()=>({...f,nimi:$("#nimi").value,tunnus:$("#tunnus").value,ala:$("#ala").value.trim().replace(",",".")===""?"":+$("#ala").value.trim().replace(",","."),huom:$("#fhuom").value});
+    const snapshot=()=>({...f,nimi:$("#nimi").value,tunnus:$("#tunnus").value,maalaji:$("#maalaji").value,pluokka:$("#pluokka").value,nayte:$("#nayte").value,ala:$("#ala").value.trim().replace(",",".")===""?"":+$("#ala").value.trim().replace(",","."),huom:$("#fhuom").value});
     $("#fMap").onclick=()=>{ const cur=snapshot(); openPicker({mode:"parcel",modes:["parcel","draw","point"],start:cur.keskus,autoGPS:!cur.keskus,title:cur.nimi||"Lohko"},r=>{ if(r) fieldSheet(cur,{...r,_replace:true}); }); };
     $("#fGps").onclick=async()=>{ try{ toast("Haetaan GPS…",1200); const g=await getGPS(); const cur=snapshot(); delete cur.alue; fieldSheet(cur,{keskus:g.c}); }catch(e){toast(e.message,3500);} };
     if(isNew && !$("#nimi").value) setTimeout(()=>$("#nimi").focus(),350);
@@ -1113,7 +1213,7 @@ function fieldSheet(f,geo){
       const alaRaw=$("#ala").value.trim().replace(",","."); const ala=alaRaw===""?"":+alaRaw;
       if(alaRaw!==""&&!(ala>=0)){toast("Tarkista pinta-ala");return;}
       const id=f.id||uid();
-      await store.save("lohkot",id,{nimi,tunnus:$("#tunnus").value.trim(),ala,huom:$("#fhuom").value.trim(),alue:f.alue||null,keskus:f.keskus||null,luotu:f.luotu||Date.now()});
+      await store.save("lohkot",id,{nimi,tunnus:$("#tunnus").value.trim(),ala,huom:$("#fhuom").value.trim(),maalaji:$("#maalaji").value.trim(),pluokka:$("#pluokka").value,nayte:$("#nayte").value,alue:f.alue||null,keskus:f.keskus||null,luotu:f.luotu||Date.now()});
       closeSheet(); toast("Lohko tallennettu");
     };
     if(!isNew){
@@ -1241,7 +1341,7 @@ async function shareOrDownload(name,mime,content){
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
 }
 function exportSheet(){
-  const rows=[["Päivämäärä","Työ","Lohko","Lohkotunnus","Ala ha","Kasvi / tuote","Lajike / NPK / erä","Määrä","Yksikkö","Kosteus %","Loppukosteus %","Kuiva kg","Polttoöljy l","Paalityyppi","Laatu","Sato","Varasto","Leveysaste","Pituusaste","Muistiinpanot","Märkä m³"]];
+  const rows=[["Päivämäärä","Työ","Lohko","Lohkotunnus","Ala ha","Kasvi / tuote","Lajike / NPK / erä","Määrä","Yksikkö","Kosteus %","Loppukosteus %","Kuiva kg","Polttoöljy l","Paalityyppi","Laatu","Sato","Varasto","Leveysaste","Pituusaste","Muistiinpanot","Märkä m³","Syy / toimenpide","Varoaika vrk","Viljelykasvi"]];
   const d=v=>v===""||v==null?"":String(typeof v==="number"?Math.round(v*100)/100:v).replace(".",",");
   allEntries().sort((a,b)=>(a.pvm||"").localeCompare(b.pvm||"")).forEach(x=>{ const f=fieldById(x.lohko)||{}; const t=x._t;
     const base=[fmtDate(x.pvm),WT[t].n,x.lohko?(f.nimi||"(poistettu)"):"",f.tunnus||""];
@@ -1252,8 +1352,10 @@ function exportSheet(){
     if(t==="puinti") r=[...base,d(x.ala),x.kasvi,"",d(x.maara),"kg",d(x.kosteus),"","","","","","",""];
     if(t==="suojaus") r=[...base,d(x.ala),x.valmiste,x.kohde,d(x.maara),(x.yks==="kg"?"kg":"l")+"/ha","","","","","","","",""];
     if(t==="myynti") r=[...base,"",x.kasvi,x.ostaja,d(x.maara),"kg","","","","",x.hinta!==""&&x.hinta!=null?"Hinta "+d(x.hinta)+" €/t":"","","",""];
+    if(t==="muokkaus") r=[...base,d(x.ala),x.tapa,"",d(x.syvyys),x.syvyys!==""&&x.syvyys!=null?"cm":"","","","","","","","",""];
+    if(t==="havainto") r=[...base,"",x.laji,"","","","","","","","","","",""];
     if(t==="kuivaus") r=[...base,"",x.kasvi,x.era,d(x.maara),"kg",d(x.kosteus),d(x.loppukosteus),d(dryKg(x)),d(x.oljy),"","","",""];
-    r.push(x.sijainti?d(x.sijainti[0]):"",x.sijainti?d(x.sijainti[1]):"",x.huom||"",x.yksikko==="m3"?d(x.maara_m3):"");
+    r.push(x.sijainti?d(x.sijainti[0]):"",x.sijainti?d(x.sijainti[1]):"",x.huom||"",x.yksikko==="m3"?d(x.maara_m3):"",t==="suojaus"?x.syy||"":t==="havainto"?x.toimenpide||"":"",t==="suojaus"?d(x.varoaika):"",t==="suojaus"?x.kasvi||"":"");
     rows.push(r); });
   const csv="﻿"+rows.map(r=>r.map(c=>{c=String(c??"");return /[;"\n]/.test(c)?`"${c.replace(/"/g,'""')}"`:c}).join(";")).join("\n");
   shareOrDownload(`tyokirja-${state.year}.csv`,"text/csv",csv);
