@@ -275,7 +275,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}
 const TYPES = ["Pyöröpaali","Kanttipaali","Minikanttipaali"];
 const KINDS = ["Kuiva heinä","Säilörehu","Esikuivattu","Olki"];
 const CUTS  = ["1. sato","2. sato","3. sato","4. sato"];
-const VERSIO = "3.1";
+const VERSIO = "3.2";
 // Maanmittauslaitoksen avoimen rajapinnan API-avain (maksuton: https://www.maanmittauslaitos.fi/en/node/13473).
 // Kaupalliseen julkaisuun avain kirjoitetaan tähän. Käyttäjä voi myös syöttää oman avaimensa Asetuksissa.
 const MML_AVAIN = "";
@@ -441,7 +441,19 @@ function newFieldFromMap(box,select,onPick,start,onPending){
     newFieldCard(box,p,"Uusi lohko kartalta",nf=>{ onPick(nf,true); },select,onPending);
     setTimeout(()=>box.querySelector(".nfNimi")?.focus(),200); });
 }
-const NEWOPT=`<option value="__uusi">＋ Uusi lohko kartalta…</option>`;
+const NEWOPT=`<option value="__tassa">📍 Uusi lohko merkittyyn sijaintiin</option><option value="__uusi">＋ Uusi lohko kartalta…</option>`;
+const NEWOPT_GPS=`<option value="__tassa">📍 Uusi lohko tähän (GPS)</option><option value="__uusi">＋ Uusi lohko kartalta…</option>`;
+// Uusi lohko annettuun pisteeseen: haetaan peltolohkon raja, muuten tallennetaan pelkkä piste
+async function newFieldAtPoint(c,box,select,onPick,onPending){
+  if(!c) return;
+  box.innerHTML=`<div class="card" style="margin:6px 0 10px;padding:12px 14px">Tunnistetaan lohkoa…</div>`;
+  let r=null,virhe=false; try{ r=await Promise.race([lookupParcel(null,{lat:c[0],lng:c[1]}),new Promise((_,rej)=>setTimeout(()=>rej(0),8000))]); }catch(e){ virhe=true; }
+  box.innerHTML="";
+  if(r&&r.tunnus){ const own=state.fields.find(f=>String(f.tunnus||"").replace(/\D/g,"")===r.tunnus.replace(/\D/g,""));
+    if(own){ if(![...select.options].some(o=>o.value===own.id)) select.add(new Option(own.nimi,own.id),0); onPick(own); toast(`Sijainti on lohkolla ${own.nimi} – valittu`,2500); return; } }
+  newFieldCard(box,r||{keskus:c},r?"Uusi lohko merkityssä sijainnissa":virhe?"Uusi lohko merkittyyn sijaintiin (lohkotietoja ei saatu)":"Uusi lohko merkittyyn sijaintiin",nf=>onPick(nf,true),select,onPending);
+  setTimeout(()=>box.querySelector(".nfNimi")?.focus(),150);
+}
 function shapeSvg(flat,size=44){
   const pts=toPts(flat); if(pts.length<3) return "";
   const lats=pts.map(p=>p[0]),lons=pts.map(p=>p[1]); const k=Math.cos(lats[0]*Math.PI/180);
@@ -937,7 +949,7 @@ function workSheet(t,w,pre){
   const lohkoOpts=(t==="kuivaus"?`<option value="" ${!w.lohko?"selected":""}>(ei lohkoa / sekaerä)</option>`:"")
     +(isNew&&MONI(t)&&pel.length?`<optgroup label="Koko pelto kerralla">${pel.map(p=>`<option value="pelto:${esc(p)}">🌾 ${esc(p)} (${peltonLohkot(p).length} lohkoa)</option>`).join("")}</optgroup>`:"")
     +(pel.length?pel.map(p=>`<optgroup label="${esc(p)}">${peltonLohkot(p).map(optF).join("")}</optgroup>`).join("")+(()=>{ const m=sortedFields().filter(f=>!(f.pelto||"").trim()); return m.length?`<optgroup label="Muut lohkot">${m.map(optF).join("")}</optgroup>`:""; })()
-      :sortedFields().map(optF).join(""))+(t!=="kuivaus"?NEWOPT:"");
+      :sortedFields().map(optF).join(""))+(t!=="kuivaus"?(t==="havainto"?NEWOPT:NEWOPT_GPS):"");
   const dryFromHarvest=!isNew&&t==="puinti";
   openSheet(`
     <h2>${WT[t].i} ${isNew?"Uusi "+WT[t].n.toLowerCase():WT[t].n}<button class="link" data-act="close">Peruuta</button></h2>
@@ -1021,6 +1033,10 @@ function workSheet(t,w,pre){
     g("w_lohko").addEventListener("focus",()=>{ if(g("w_lohko").value!=="__uusi") prevLohko=g("w_lohko").value; });
     g("w_lohko").onchange=()=>{
       if(g("w_lohko").value==="__uusi"){ g("w_lohko").value=prevLohko; newFieldFromMap(g("w_here"),g("w_lohko"),(f)=>{ setLohko(f.id); lohkoTouched=true; },fieldById(prevLohko)?.keskus,onPend); return; }
+      if(g("w_lohko").value==="__tassa"){ g("w_lohko").value=prevLohko;
+        (async()=>{ let c=(t==="havainto"&&typeof sij!=="undefined"&&sij)?sij:null;
+          if(!c){ try{ toast("Haetaan sijaintia…",1500); c=(await getGPS()).c; if(t==="havainto"&&typeof showSij==="function"){ sij=c; showSij(); } }catch(e){ toast(e.message,3500); return; } }
+          newFieldAtPoint(c,g("w_here"),g("w_lohko"),f=>{ setLohko(f.id); lohkoTouched=true; },onPend); })(); return; }
       if(g("w_lohko").value==="__pending") return;
       prevLohko=g("w_lohko").value; lohkoTouched=true;
       const pv=g("w_lohko").value;
@@ -1401,6 +1417,9 @@ function baleSheet(b){
     let prevB=$("#lohko").value;
     $("#lohko").onchange=()=>{ const sel=$("#lohko");
       if(sel.value==="__uusi"){ sel.value=prevB; newFieldFromMap($("#b_here"),sel,f=>{ sel.value=f.id; prevB=f.id; lohkoTouched=true; },loc||fieldById(prevB)?.keskus,()=>{lohkoTouched=true;}); return; }
+      if(sel.value==="__tassa"){ sel.value=prevB;
+        if(!loc){ toast("Merkitse ensin sijainti: Nykyinen (GPS) tai Kartalta",3000); return; }
+        newFieldAtPoint(loc,$("#b_here"),sel,f=>{ sel.value=f.id; prevB=f.id; lohkoTouched=true; },()=>{lohkoTouched=true;}); return; }
       if(sel.value==="__pending") return;
       prevB=sel.value; lohkoTouched=true; };
     const showLoc=(extra="")=>{ $("#locVal").innerHTML=loc?`${fmtLoc(loc)}${extra} <button type="button" class="link" id="locClr" style="color:var(--red);font-size:13px">Poista</button>`:"ei merkitty";
