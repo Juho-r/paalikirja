@@ -275,7 +275,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}
 const TYPES = ["Pyöröpaali","Kanttipaali","Minikanttipaali"];
 const KINDS = ["Kuiva heinä","Säilörehu","Esikuivattu","Olki"];
 const CUTS  = ["1. sato","2. sato","3. sato","4. sato"];
-const VERSIO = "3.5";
+const VERSIO = "3.6";
 // Maanmittauslaitoksen avoimen rajapinnan API-avain (maksuton: https://www.maanmittauslaitos.fi/en/node/13473).
 // Kaupalliseen julkaisuun avain kirjoitetaan tähän. Käyttäjä voi myös syöttää oman avaimensa Asetuksissa.
 const MML_AVAIN = "";
@@ -720,7 +720,22 @@ function updSel(){ const bar=$("#selBar"), btn=document.querySelector('#mainCtl 
   bar.innerHTML=`<div style="flex:1;min-width:0"><b>${fs.length?fs.length+" lohkoa valittu":"Napauta lohkoja"}</b><div class="s">${fs.length?fmtNum(ha,2)+" ha":"Valitse yhdistettävät lohkot kartalta"}</div></div><button class="btn mini sec2" id="selCancel">Peruuta</button><button class="btn mini" id="selOk" ${fs.length?"":"disabled"}>Yhdistä</button>`;
   $("#selCancel").onclick=()=>{ const ids=[...mapSel]; mapSel=null; ids.forEach(styleField); updSel(); };
   $("#selOk").onclick=()=>peltoSheet([...mapSel]); }
-function peltoSheet(ids){
+// Lohkojen valinta listasta yhdistämistä varten
+function joinSheet(pre=[],vanha=""){
+  const sel=new Set(pre); const fs=sortedFields();
+  const row=f=>`<div class="row tap jrow" data-id="${esc(f.id)}">${shapeSvg(f.alue,36)||`<div style="width:36px;text-align:center">📍</div>`}<div class="grow"><div class="t">${esc(f.nimi)}</div><div class="s">${f.ala?fmtNum(f.ala,2)+" ha":""}${f.pelto?" · pelto "+esc(f.pelto):""}</div></div><div class="jchk" style="width:26px;height:26px;border-radius:7px;border:2px solid var(--green2);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700"></div></div>`;
+  openSheet(`<h2>Yhdistä lohkoja<button class="link" data-act="close">Peruuta</button></h2>
+    <div class="s" style="margin:0 4px 8px">Valitse lohkot, jotka kuuluvat samaan peltoon. Lohkot ja niiden kirjaukset säilyvät, ja voit kirjata töitä koko pellolle kerralla.</div>
+    <div class="card" id="jList">${fs.map(row).join("")}</div>
+    <button class="btn" id="jNext" style="margin-top:12px">Jatka</button>`,()=>{
+    const upd=()=>{ document.querySelectorAll(".jrow").forEach(r=>{ const on=sel.has(r.dataset.id), c=r.querySelector(".jchk"); c.textContent=on?"✓":""; c.style.background=on?"var(--green2)":"transparent"; });
+      const l=[...sel].map(fieldById).filter(Boolean), ha=l.reduce((s,f)=>s+(+f.ala||0),0);
+      $("#jNext").textContent=l.length?`Jatka (${l.length} lohkoa · ${fmtNum(ha,2)} ha)`:"Valitse lohkot"; $("#jNext").disabled=l.length<1; };
+    $("#jList").onclick=e=>{ const r=e.target.closest(".jrow"); if(!r) return; sel.has(r.dataset.id)?sel.delete(r.dataset.id):sel.add(r.dataset.id); upd(); };
+    $("#jNext").onclick=()=>{ if(sel.size) peltoSheet([...sel],vanha?pre.filter(i=>!sel.has(i)):[]); };
+    upd(); });
+}
+function peltoSheet(ids,irrota=[]){
   const fs=ids.map(fieldById).filter(Boolean), ha=fs.reduce((s,f)=>s+(+f.ala||0),0);
   const nyk=[...new Set(fs.map(f=>(f.pelto||"").trim()))], def=nyk.length===1?nyk[0]:"";
   openSheet(`<h2>Yhdistä pelloksi<button class="link" data-act="close">Peruuta</button></h2>
@@ -729,7 +744,7 @@ function peltoSheet(ids){
     <div class="s" style="margin:0 4px 10px">Yhteensä ${fs.length} lohkoa · ${fmtNum(ha,2)} ha. Lohkot ja niiden kirjaukset säilyvät ennallaan.</div>
     <button class="btn" id="pSave">Yhdistä pelloksi</button>
     ${fs.some(f=>f.pelto)?`<button class="btn sec2" id="pClear" style="margin-top:10px">Irrota valitut pellosta</button>`:""}`,()=>{
-    const tallenna=async(nimi)=>{ const d=readDB(); fs.forEach(f=>{ if(d.lohkot[f.id]) d.lohkot[f.id].pelto=nimi; }); if(!writeDB(d)) return;
+    const tallenna=async(nimi)=>{ const d=readDB(); fs.forEach(f=>{ if(d.lohkot[f.id]) d.lohkot[f.id].pelto=nimi; }); irrota.forEach(i=>{ if(d.lohkot[i]) d.lohkot[i].pelto=""; }); if(!writeDB(d)) return;
       loadState(); const old=mapSel?[...mapSel]:[]; mapSel=null; closeSheet(); render(); old.forEach(styleField);
       toast(nimi?`${fs.length} lohkoa yhdistetty pelloksi ${nimi}`:`${fs.length} lohkoa irrotettu pellosta`,2600); };
     $("#pSave").onclick=()=>{ const n=$("#pNimi").value.trim(); if(!n){toast("Anna pellolle nimi");return;} tallenna(n); };
@@ -1270,7 +1285,7 @@ function viewFields(){
   const tools=`<div class="toolbar">${yearSelect()}<span><button class="link" data-act="import">Tuo</button> <button class="link" data-act="backup">Varmuuskopio</button></span></div>`;
   if(!fs.length) return tools+`<div class="card"><div class="empty">Ei vielä lohkoja.<br>Lisää lohko kartalta napauttamalla tai piirtämällä.<br><br><button class="btn" data-act="newField">Lisää lohko kartalta</button></div></div>`;
   const yb=balesInYear(), yw=worksInYear();
-  let h=tools+`<div class="s" style="margin:6px 4px 0">${fs.length} lohkoa · ${fmtNum(fs.reduce((s,f)=>s+(+f.ala||0),0),2)} ha</div><div class="card">`;
+  let h=tools+(fs.length>1?`<button class="btn sec2" data-act="joinFields" style="margin-top:10px">🔗 Yhdistä lohkoja pelloksi</button>`:"")+`<div class="s" style="margin:8px 4px 0">${fs.length} lohkoa · ${fmtNum(fs.reduce((s,f)=>s+(+f.ala||0),0),2)} ha</div><div class="card">`;
   const rowF=f=>{
     const n=yb.filter(b=>b.lohko===f.id).reduce((s,b)=>s+(+b.kpl||0),0);
     const kylvo=yw.filter(w=>w.lohko===f.id&&w.tyyppi==="kylvo").sort((a,b)=>(b.pvm||"").localeCompare(a.pvm||""))[0];
@@ -1285,7 +1300,7 @@ function viewFields(){
   if(!pel.length) return h+fs.map(rowF).join("")+`</div>`;
   h=h.slice(0,-'<div class="card">'.length);
   pel.forEach(p=>{ const l=peltonLohkot(p);
-    h+=`<div class="sec">🌾 ${esc(p)} <span class="s" style="font-family:inherit;font-weight:400">· ${l.length} lohkoa · ${fmtNum(l.reduce((s,f)=>s+(+f.ala||0),0),2)} ha</span></div><div class="card">${l.map(rowF).join("")}</div>`; });
+    h+=`<div class="sec" style="display:flex;align-items:baseline;gap:6px">🌾 ${esc(p)} <span class="s" style="font-family:inherit;font-weight:400;flex:1">· ${l.length} lohkoa · ${fmtNum(l.reduce((s,f)=>s+(+f.ala||0),0),2)} ha</span><button class="link" data-act="editPelto" data-p="${esc(p)}" style="font-size:14px">Muokkaa</button></div><div class="card">${l.map(rowF).join("")}</div>`; });
   const muut=fs.filter(f=>!(f.pelto||"").trim());
   if(muut.length) h+=`<div class="sec">Muut lohkot</div><div class="card">${muut.map(rowF).join("")}</div>`;
   return h;
@@ -1684,6 +1699,8 @@ document.addEventListener("click",e=>{
   if(a==="newWork") openWork(el.dataset.t);
   if(a==="editField") fieldSheet(fieldById(id));
   if(a==="newField") newFieldFlow();
+  if(a==="joinFields") joinSheet();
+  if(a==="editPelto") joinSheet(peltonLohkot(el.dataset.p).map(f=>f.id),el.dataset.p);
   if(a==="export") exportSheet();
   if(a==="import") importSheet();
   if(a==="backup"||a==="settings") settingsSheet();
